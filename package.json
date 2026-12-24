@@ -1,0 +1,15 @@
+{
+  "name": "abdullah-city-bot",
+  "version": "1.0.0",
+  "description": "Match logger for the Abdullah City EA FC Pro Clubs team",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "once": "node src/index.js --once",
+    "start": "node src/index.js",
+    "test": "node --test"
+  }
+}
