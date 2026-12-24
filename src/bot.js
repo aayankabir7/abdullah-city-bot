@@ -1,5 +1,8 @@
 import { Events } from 'discord.js';
-import { DB_PATH, UPDATE_FETCH_OPTS } from './config.js';
+import { CLUB_ID, DB_PATH, UPDATE_FETCH_OPTS } from './config.js';
+import { createSeasonCache } from './season.js';
+import { createRecapper } from './recap.js';
+import { announceMilestones } from './milestones.js';
 import { openDb } from './db.js';
 import { startPolling } from './poller.js';
 import { createCheckRunner } from './runner.js';
@@ -18,11 +21,14 @@ try {
 const store = openDb(DB_PATH);
 const client = createClient();
 let stopPolling = () => {};
-// Filled in once Discord is ready; until then /update says it's starting up.
-const services = {};
+let stopRecaps = () => {};
+// Season stats are shared by /season and milestone checks (one 15-minute
+// cache). update is filled in once Discord is ready.
+const services = { season: createSeasonCache() };
 
 function shutdown(code = 0) {
   stopPolling();
+  stopRecaps();
   client.destroy();
   store.close();
   process.exit(code);
@@ -42,8 +48,20 @@ client.once(Events.ClientReady, async (ready) => {
     if (!channel?.isTextBased() || channel.guildId !== config.guildId) {
       throw new Error('CHANNEL_ID is not a text channel in the GUILD_ID server');
     }
-    const runCheck = createCheckRunner(store, {
-      afterCheck: async (result) => ({ posted: await afterCheck(store, channel, result) }),
+    // The recapper runs a fresh check when a recap comes due, so it needs runCheck.
+    let runCheck;
+    const recapper = createRecapper({ store, clubId: CLUB_ID, channel, runCheck: () => runCheck() });
+    stopRecaps = recapper.stop;
+    runCheck = createCheckRunner(store, {
+      afterCheck: async (result) => {
+        const posted = await afterCheck(store, channel, result);
+        // Recaps and milestones are extras: a failure there is logged and
+        // never blocks match reports.
+        await recapper.onCheck(result).catch((err) => console.error(`recap failed: ${err.message}`));
+        await announceMilestones({ db: store.db, season: services.season, channel })
+          .catch((err) => console.error(`milestones failed: ${err.message}`));
+        return { posted };
+      },
     });
     services.update = () => runCheck({ fetchOpts: UPDATE_FETCH_OPTS });
     stopPolling = startPolling(runCheck);

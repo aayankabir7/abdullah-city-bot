@@ -46,6 +46,11 @@ export function matchPage(db, clubId, page = 0, size = 10) {
   return { rows, total, page: current, pages };
 }
 
+// The most recent matches, newest first.
+export function recentMatches(db, clubId, limit = 50) {
+  return db.prepare(`${MATCH_SUMMARY} ORDER BY m.timestamp DESC, m.match_id DESC LIMIT :limit`).all({ club: clubId, limit });
+}
+
 // Matches whose opponent name contains the text, newest first (for /match).
 export function searchMatches(db, clubId, text = '', limit = 25) {
   return db.prepare(`${MATCH_SUMMARY} WHERE opp.name LIKE :pattern ESCAPE '\\' ORDER BY m.timestamp DESC, m.match_id DESC LIMIT :limit`)

@@ -378,7 +378,7 @@ test('a failed Discord send is retried on the next check', async () => {
 // --- slash commands ---
 
 test('slash commands are registered', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['lastmatch', 'match', 'matches', 'form', 'leaderboard', 'season', 'update']);
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['lastmatch', 'match', 'matches', 'form', 'leaderboard', 'season', 'update', 'tonight']);
 });
 
 test('/lastmatch posts the newest match report', async () => {

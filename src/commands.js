@@ -8,6 +8,7 @@ import { buildMatchReport } from './report.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
 import { createCooldown } from './runner.js';
+import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
 
 const defaultSeason = createSeasonCache();
 const defaultUpdateCooldown = createCooldown(UPDATE_COOLDOWN_MS);
@@ -40,6 +41,16 @@ export const COMMANDS = [
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
   { name: 'update', description: 'Check EA for new matches now' },
+  {
+    name: 'tonight',
+    description: "Ask who's playing tonight",
+    options: [{
+      type: ApplicationCommandOptionType.String,
+      name: 'time',
+      description: 'Kick-off time in US Central, e.g. 9pm or 21:00',
+      required: false,
+    }],
+  },
 ];
 
 const NO_PINGS = { parse: [] };
@@ -147,9 +158,16 @@ async function handleAutocomplete(interaction, db) {
 }
 
 async function handleButton(interaction, db) {
-  const [kind, action, arg] = interaction.customId.split(':');
-  if (kind === 'matches' && action === 'page') {
-    return interaction.update(matchesPageMessage(matchPage(db, CLUB_ID, Number(arg), MATCHES_PER_PAGE)));
+  const [kind, a, b] = interaction.customId.split(':');
+  if (kind === 'matches' && a === 'page') {
+    return interaction.update(matchesPageMessage(matchPage(db, CLUB_ID, Number(b), MATCHES_PER_PAGE)));
+  }
+  if (kind === 'tonight' && STATUSES[b]) {
+    if (!pollState(db, a)) {
+      return interaction.reply({ content: "This list isn't available any more. Start a new one with /tonight.", flags: MessageFlags.Ephemeral });
+    }
+    setResponse(db, { pollId: a, userId: interaction.user.id, name: displayName(interaction), status: b });
+    return interaction.update(tonightMessage(pollState(db, a)));
   }
 }
 
@@ -204,6 +222,15 @@ export async function handleInteraction(interaction, db, {
         console.error(`/season: ${err.message}`);
         return interaction.editReply({ content: "Couldn't reach EA for season stats. Try again in a few minutes." });
       }
+    }
+    case 'tonight': {
+      const typed = interaction.options.getString('time');
+      const timeLabel = typed ? parseTonightTime(typed) : null;
+      if (typed && !timeLabel) {
+        return interaction.reply({ content: `Couldn't read "${esc(typed)}" as a time. Try something like 9pm, 9:30pm or 21:00.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
+      }
+      createPoll(db, { pollId: interaction.id, timeLabel, createdBy: displayName(interaction) });
+      return interaction.reply(tonightMessage(pollState(db, interaction.id)));
     }
     case 'update': {
       if (!update) return interaction.reply({ content: 'Still starting up. Try again in a moment.', flags: MessageFlags.Ephemeral });

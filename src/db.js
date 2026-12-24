@@ -58,6 +58,38 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT
 );
 
+-- One row per session recap posted, keyed by the session's first match.
+CREATE TABLE IF NOT EXISTS session_recaps (
+  first_match_id TEXT PRIMARY KEY,
+  last_match_id  TEXT NOT NULL,
+  posted_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Highest milestone already announced (or silently recorded) per player and stat.
+CREATE TABLE IF NOT EXISTS milestones (
+  player_name TEXT NOT NULL,
+  stat        TEXT NOT NULL,
+  level       INTEGER NOT NULL,
+  PRIMARY KEY (player_name, stat)
+);
+
+-- /tonight lists. poll_id is the interaction ID and is part of each button's ID.
+CREATE TABLE IF NOT EXISTS tonight_polls (
+  poll_id    TEXT PRIMARY KEY,
+  time_label TEXT,
+  created_by TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tonight_responses (
+  poll_id    TEXT NOT NULL REFERENCES tonight_polls(poll_id),
+  user_id    TEXT NOT NULL,
+  name       TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (poll_id, user_id)
+);
+
 -- Per-player averages that skip did-not-play appearances.
 CREATE VIEW IF NOT EXISTS player_averages AS
 SELECT club_id,
@@ -71,6 +103,14 @@ FROM player_stats
 WHERE did_not_play = 0
 GROUP BY club_id, player_id;
 `;
+
+export function getMeta(db, key) {
+  return db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null;
+}
+
+export function setMeta(db, key, value) {
+  db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(key, String(value));
+}
 
 export function openDb(path) {
   const db = new DatabaseSync(path);
@@ -110,7 +150,6 @@ export function openDb(path) {
     }
   }
 
-  const getMeta = db.prepare('SELECT value FROM meta WHERE key = ?');
   const unposted = db.prepare(`
     SELECT match_id FROM matches
     WHERE match_id NOT IN (SELECT match_id FROM posted_matches)
@@ -118,7 +157,7 @@ export function openDb(path) {
   const claim = db.prepare('INSERT OR IGNORE INTO posted_matches (match_id) VALUES (?)');
   const release = db.prepare('DELETE FROM posted_matches WHERE match_id = ?');
 
-  const hasPostedBaseline = () => getMeta.get('posted_baseline') !== undefined;
+  const hasPostedBaseline = () => getMeta(db, 'posted_baseline') !== null;
 
   // First bot run: treat everything already in the DB as announced so the
   // channel isn't flooded with old matches. Returns how many were marked.
