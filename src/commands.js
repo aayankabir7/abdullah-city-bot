@@ -1,16 +1,29 @@
-import { ApplicationCommandOptionType, MessageFlags } from 'discord.js';
+import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
 import { CLUB_ID } from './config.js';
 import {
-  getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, LEADERBOARD_MIN_APPS,
+  getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, searchMatches,
+  LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
-import { resultOf, esc } from './format.js';
+import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
 
 const defaultSeason = createSeasonCache();
 
 export const COMMANDS = [
   { name: 'lastmatch', description: 'Show the report for the most recent match' },
+  {
+    name: 'match',
+    description: 'Show the full report for any saved match',
+    options: [{
+      type: ApplicationCommandOptionType.String,
+      name: 'match',
+      description: 'Start typing an opponent',
+      required: true,
+      autocomplete: true,
+    }],
+  },
+  { name: 'matches', description: 'List saved matches, newest first' },
   {
     name: 'form',
     description: "Show a player's last 5 matches",
@@ -27,14 +40,50 @@ export const COMMANDS = [
 ];
 
 const NO_PINGS = { parse: [] };
+const MATCHES_PER_PAGE = 10;
+const RESULT_ICON = { W: '✅', L: '❌', D: '➖' };
 const avg = (rows, key) => rows.reduce((sum, r) => sum + (r[key] ?? 0), 0) / rows.length;
+const typeTag = (m) => (m.match_type === 'playoffMatch' ? ' · Playoff' : m.match_type === 'friendlyMatch' ? ' · Friendly' : '');
+
+// Autocomplete label, e.g. "8-3 W vs El Nadaplete CF, Dec 24". Plain text, max 100 chars.
+export function matchChoiceName(m) {
+  const forfeit = m.forfeit ? ' (forfeit)' : '';
+  const date = `, ${fmtDay(fromEpoch(m.timestamp))}`;
+  const label = `${m.goals_for}-${m.goals_against} ${resultOf(m)} vs ${m.opponent ?? 'Unknown'}${forfeit}`;
+  return label.slice(0, 100 - date.length) + date;
+}
+
+export function matchesPageMessage({ rows, total, page, pages }) {
+  const lines = rows.map((m) => {
+    const r = resultOf(m);
+    return `\`${fmtDayTime(fromEpoch(m.timestamp))}\` ${RESULT_ICON[r]} **${r} ${m.goals_for}–${m.goals_against}** vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''}${typeTag(m)}`;
+  });
+  const zone = rows.length ? zoneName(fromEpoch(rows[0].timestamp)) : 'CT';
+  const embed = {
+    title: '🗂️ Match history',
+    description: lines.join('\n') || 'No matches saved yet.',
+    color: 0x3498db,
+    footer: { text: `Page ${page + 1} of ${pages} · ${total} match${total === 1 ? '' : 'es'} saved · times in US Central (${zone})` },
+  };
+  const message = { embeds: [embed], components: [] };
+  if (pages > 1) {
+    message.components.push({
+      type: ComponentType.ActionRow,
+      components: [
+        { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: `matches:page:${page - 1}`, label: '◀ Newer', disabled: page === 0 },
+        { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: `matches:page:${page + 1}`, label: 'Older ▶', disabled: page >= pages - 1 },
+      ],
+    });
+  }
+  return message;
+}
 
 export function formEmbed({ playerName, matches }) {
   const lines = matches.map((m) => {
     const r = resultOf(m);
     const extras = [m.goals && `${m.goals}G`, m.assists && `${m.assists}A`, m.mom && '🏅', m.red_cards && '🟥']
       .filter(Boolean).join(' ');
-    return `**${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
+    return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
   });
   return {
     title: `Form: ${esc(playerName)} (last ${matches.length})`,
@@ -45,11 +94,9 @@ export function formEmbed({ playerName, matches }) {
       { name: 'Goals', value: String(matches.reduce((s, m) => s + (m.goals ?? 0), 0)), inline: true },
       { name: 'Assists', value: String(matches.reduce((s, m) => s + (m.assists ?? 0), 0)), inline: true },
     ],
-    footer: { text: 'Matches where they did not play are skipped' },
+    footer: { text: 'Matches where they did not play are skipped · dates in US Central' },
   };
 }
-
-const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 export function leaderboardEmbed(rows, { count, since }) {
   const medals = ['🥇', '🥈', '🥉'];
@@ -67,22 +114,52 @@ export function leaderboardEmbed(rows, { count, since }) {
     title: '🏆 Leaderboard (average rating)',
     description: lines.join('\n'),
     color: 0xf1c40f,
-    footer: { text: `Based on ${count} match${count === 1 ? '' : 'es'} saved since ${DATE_FORMAT.format(since)}` },
+    footer: { text: `Based on ${count} match${count === 1 ? '' : 'es'} saved since ${fmtDate(since)}` },
   };
 }
 
-export async function handleInteraction(interaction, db, { season = defaultSeason } = {}) {
-  if (interaction.isAutocomplete()) {
-    const names = playerNames(db, CLUB_ID, interaction.options.getFocused());
-    return interaction.respond(names.map((name) => ({ name, value: name })));
+const matchReply = (db, id) => ({ ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID), allowedMentions: NO_PINGS });
+
+async function handleAutocomplete(interaction, db) {
+  const typed = interaction.options.getFocused();
+  if (interaction.commandName === 'match') {
+    const choices = searchMatches(db, CLUB_ID, typed).map((m) => ({ name: matchChoiceName(m), value: m.match_id }));
+    return interaction.respond(choices);
   }
+  const names = playerNames(db, CLUB_ID, typed);
+  return interaction.respond(names.map((name) => ({ name, value: name })));
+}
+
+async function handleButton(interaction, db) {
+  const [kind, action, arg] = interaction.customId.split(':');
+  if (kind === 'matches' && action === 'page') {
+    return interaction.update(matchesPageMessage(matchPage(db, CLUB_ID, Number(arg), MATCHES_PER_PAGE)));
+  }
+}
+
+export async function handleInteraction(interaction, db, { season = defaultSeason } = {}) {
+  if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
+  if (interaction.isButton?.()) return handleButton(interaction, db);
   if (!interaction.isChatInputCommand()) return;
 
   switch (interaction.commandName) {
     case 'lastmatch': {
       const id = latestMatchId(db);
       if (!id) return interaction.reply({ content: 'No matches logged yet.', flags: MessageFlags.Ephemeral });
-      return interaction.reply({ ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID), allowedMentions: NO_PINGS });
+      return interaction.reply(matchReply(db, id));
+    }
+    case 'match': {
+      // Normally the autocomplete value (a match ID). If they typed text and
+      // pressed enter instead, use the newest match against that opponent.
+      const typed = interaction.options.getString('match', true);
+      const id = getMatch(db, typed) ? typed : searchMatches(db, CLUB_ID, typed, 1)[0]?.match_id;
+      if (!id) {
+        return interaction.reply({ content: `No saved match found for "${esc(typed)}". Pick one from the list.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
+      }
+      return interaction.reply(matchReply(db, id));
+    }
+    case 'matches': {
+      return interaction.reply({ ...matchesPageMessage(matchPage(db, CLUB_ID, 0, MATCHES_PER_PAGE)), allowedMentions: NO_PINGS });
     }
     case 'form': {
       const name = interaction.options.getString('player', true);

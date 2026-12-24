@@ -1,4 +1,4 @@
-import { esc, n, fmtRating, resultOf, POS } from './format.js';
+import { esc, n, fmtRating, resultOf, POS, fmtDateTime, fromEpoch } from './format.js';
 import { buildReview } from './review.js';
 
 const COLORS = { W: 0x2ecc71, L: 0xe74c3c, D: 0x95a5a6 };
@@ -61,10 +61,15 @@ export function buildMatchReport({ match, clubs, players, context }, clubId) {
     title,
     color: COLORS[result],
     fields,
-    footer: { text: `${MATCH_TYPE_LABEL[match.match_type] ?? match.match_type} match · ${match.match_id}` },
+    footer: {
+      text: [
+        `${MATCH_TYPE_LABEL[match.match_type] ?? match.match_type} match`,
+        match.timestamp ? fmtDateTime(fromEpoch(match.timestamp)) : null,
+        match.match_id,
+      ].filter(Boolean).join(' · '),
+    },
   };
   if (description) embed.description = description;
-  if (match.timestamp) embed.timestamp = new Date(match.timestamp * 1000).toISOString();
 
   // Red cards get a message line above the embed so they stand out in the feed.
   const alerts = [];

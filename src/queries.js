@@ -28,6 +28,30 @@ export function latestMatchId(db) {
   return db.prepare('SELECT match_id FROM matches ORDER BY timestamp DESC, match_id DESC LIMIT 1').get()?.match_id ?? null;
 }
 
+// One row per match from our side: score, result columns and opponent name.
+const MATCH_SUMMARY = `
+  SELECT m.match_id, m.timestamp, m.match_type, m.forfeit,
+         us.goals AS goals_for, us.goals_against, us.wins, us.losses, us.ties, opp.name AS opponent
+  FROM matches m
+  JOIN match_clubs us ON us.match_id = m.match_id AND us.club_id = :club
+  LEFT JOIN match_clubs opp ON opp.match_id = m.match_id AND opp.club_id != :club`;
+
+// A page of matches, newest first. Out-of-range pages are clamped.
+export function matchPage(db, clubId, page = 0, size = 10) {
+  const total = db.prepare('SELECT COUNT(*) AS n FROM matches').get().n;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const current = Math.min(Math.max(0, page), pages - 1);
+  const rows = db.prepare(`${MATCH_SUMMARY} ORDER BY m.timestamp DESC, m.match_id DESC LIMIT :size OFFSET :offset`)
+    .all({ club: clubId, size, offset: current * size });
+  return { rows, total, page: current, pages };
+}
+
+// Matches whose opponent name contains the text, newest first (for /match).
+export function searchMatches(db, clubId, text = '', limit = 25) {
+  return db.prepare(`${MATCH_SUMMARY} WHERE opp.name LIKE :pattern ESCAPE '\\' ORDER BY m.timestamp DESC, m.match_id DESC LIMIT :limit`)
+    .all({ club: clubId, pattern: `%${text.trim().replace(/[\\%_]/g, '\\$&')}%`, limit });
+}
+
 // Gamertags seen for the club, newest first, for /form autocomplete.
 export function playerNames(db, clubId, prefix = '', limit = 25) {
   return db.prepare(`

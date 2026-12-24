@@ -1,6 +1,6 @@
 import { fetchMemberStats } from './api.js';
 import { toNum } from './parse.js';
-import { esc, POS } from './format.js';
+import { esc, POS, fmtDateTime } from './format.js';
 
 export const SEASON_CACHE_MS = 15 * 60 * 1000;
 
@@ -55,7 +55,10 @@ export function seasonEmbed({ members, fetchedAt, stale }) {
     title: '📅 Season stats',
     description: lines.join('\n\n') || 'No members found.',
     color: 0x9b59b6,
-    footer: { text: stale ? "EA isn't responding, so these are the last stats fetched" : 'From EA · refreshed at most every 15 minutes' },
-    timestamp: new Date(fetchedAt).toISOString(),
+    footer: {
+      text: stale
+        ? `EA isn't responding, so these are the stats from ${fmtDateTime(new Date(fetchedAt))}`
+        : `From EA · updated ${fmtDateTime(new Date(fetchedAt))}`,
+    },
   };
 }

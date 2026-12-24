@@ -1,63 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GatewayIntentBits, MessageFlags } from 'discord.js';
 import { openDb } from '../src/db.js';
 import { parseMatch } from '../src/parse.js';
 import { getMatch, matchesForReview } from '../src/queries.js';
-import { buildMatchReport } from '../src/report.js';
 import { buildReview, reviewContext, analyseMatch } from '../src/review.js';
 import { postNewMatches, afterCheck } from '../src/notify.js';
 import { handleInteraction, COMMANDS } from '../src/commands.js';
 import { createClient, readDiscordConfig } from '../src/client.js';
-
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/leagueMatch.json', import.meta.url)));
-const CLUB = '1997197';
-const FORFEIT_LOSS = '276532102610167'; // MCriters won by DNF; itzUzy + Sick_Meerkat DNP
-const FORFEIT_WIN = '276026861580201'; // C0PIUM FC quit
-const NORMAL_WIN = '276140761000175'; // 8–3 vs El Nadaplete CF
-const quiet = { log: () => {} };
-
-function loadDb(path = ':memory:', raws = fixture) {
-  const store = openDb(path);
-  for (const raw of raws) store.saveMatch(parseMatch(raw, 'leagueMatch'));
-  return store;
-}
-
-const report = (store, id) => buildMatchReport(getMatch(store.db, id, CLUB), CLUB);
-const DRAW = '275928965320465'; // 1–1 vs Calm Down
-const embedText = (payload) => JSON.stringify(payload);
-const field = (payload, prefix) => payload.embeds[0].fields.find((f) => f.name.includes(prefix));
-
-function fakeChannel({ failOn = new Set() } = {}) {
-  const sent = [];
-  return {
-    sent,
-    async send(payload) {
-      const id = payload.embeds[0].footer.text.split(' · ')[1];
-      if (failOn.has(id)) throw new Error('Discord is down');
-      sent.push(id);
-    },
-  };
-}
-
-function fakeInteraction({ command, options = {}, autocomplete = false, focused = '' }) {
-  const replies = [];
-  return {
-    replies,
-    commandName: command,
-    isAutocomplete: () => autocomplete,
-    isChatInputCommand: () => !autocomplete,
-    options: { getString: (key) => options[key], getFocused: () => focused },
-    deferred: false,
-    reply: async (payload) => replies.push(payload),
-    respond: async (choices) => replies.push(choices),
-    async deferReply() { this.deferred = true; },
-    editReply: async (payload) => replies.push(payload),
-  };
-}
+import {
+  fixture, CLUB, FORFEIT_LOSS, FORFEIT_WIN, NORMAL_WIN, quiet, loadDb, report, embedText, field,
+  fakeChannel, fakeInteraction,
+} from './helpers.js';
 
 // --- match report ---
 
@@ -420,8 +377,8 @@ test('a failed Discord send is retried on the next check', async () => {
 
 // --- slash commands ---
 
-test('slash commands are lastmatch, form, leaderboard and season', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['lastmatch', 'form', 'leaderboard', 'season']);
+test('slash commands are registered', () => {
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['lastmatch', 'match', 'matches', 'form', 'leaderboard', 'season']);
 });
 
 test('/lastmatch posts the newest match report', async () => {
@@ -499,8 +456,8 @@ test('/leaderboard footer says how many matches it is based on and since when', 
   const store = loadDb();
   const i = fakeInteraction({ command: 'leaderboard' });
   await handleInteraction(i, store.db);
-  // Earliest fixture match was played 2026-12-24 06:32 UTC.
-  assert.equal(i.replies[0].embeds[0].footer.text, 'Based on 10 matches saved since 24 Dec 2026');
+  // Earliest fixture match was played 2026-12-24 06:32 UTC, 12:32 AM Central.
+  assert.equal(i.replies[0].embeds[0].footer.text, 'Based on 10 matches saved since Dec 24, 2026');
   store.close();
 });
 
