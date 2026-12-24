@@ -1,5 +1,5 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
-import { CLUB_ID } from './config.js';
+import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
   getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, searchMatches,
   LEADERBOARD_MIN_APPS,
@@ -7,8 +7,10 @@ import {
 import { buildMatchReport } from './report.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
+import { createCooldown } from './runner.js';
 
 const defaultSeason = createSeasonCache();
+const defaultUpdateCooldown = createCooldown(UPDATE_COOLDOWN_MS);
 
 export const COMMANDS = [
   { name: 'lastmatch', description: 'Show the report for the most recent match' },
@@ -37,6 +39,7 @@ export const COMMANDS = [
   },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
+  { name: 'update', description: 'Check EA for new matches now' },
 ];
 
 const NO_PINGS = { parse: [] };
@@ -118,6 +121,19 @@ export function leaderboardEmbed(rows, { count, since }) {
   };
 }
 
+const TYPE_NAME = { leagueMatch: 'league', playoffMatch: 'playoff', friendlyMatch: 'friendly' };
+
+// Reply text for /update from a check result ({ saved, posted, errors }).
+export function updateMessage({ saved, posted = 0, errors = [] }) {
+  const failed = errors.map((e) => TYPE_NAME[e.matchType] ?? e.matchType ?? 'unknown');
+  if (!saved && failed.length === 3) return "Couldn't reach EA right now. Try again in a minute.";
+  let text = saved
+    ? `Checked EA: found ${saved} new match${saved === 1 ? '' : 'es'}${posted ? ` and posted ${posted} report${posted === 1 ? '' : 's'}` : ''}.`
+    : 'Checked EA: no new matches.';
+  if (failed.length) text += ` EA didn't respond for ${failed.join(' and ')} matches, so those weren't checked.`;
+  return text;
+}
+
 const matchReply = (db, id) => ({ ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID), allowedMentions: NO_PINGS });
 
 async function handleAutocomplete(interaction, db) {
@@ -137,7 +153,12 @@ async function handleButton(interaction, db) {
   }
 }
 
-export async function handleInteraction(interaction, db, { season = defaultSeason } = {}) {
+// services: season (cached EA season stats), update (runs a check and posts,
+// resolves to { saved, posted, errors }) and updateCooldown. The bot passes
+// these in; tests pass fakes.
+export async function handleInteraction(interaction, db, {
+  season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown,
+} = {}) {
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
   if (interaction.isButton?.()) return handleButton(interaction, db);
   if (!interaction.isChatInputCommand()) return;
@@ -182,6 +203,24 @@ export async function handleInteraction(interaction, db, { season = defaultSeaso
       } catch (err) {
         console.error(`/season: ${err.message}`);
         return interaction.editReply({ content: "Couldn't reach EA for season stats. Try again in a few minutes." });
+      }
+    }
+    case 'update': {
+      if (!update) return interaction.reply({ content: 'Still starting up. Try again in a moment.', flags: MessageFlags.Ephemeral });
+      const wait = updateCooldown.tryStart();
+      if (wait) {
+        const ago = Math.round(updateCooldown.sinceLast() / 1000);
+        return interaction.reply({
+          content: `EA was checked ${ago} second${ago === 1 ? '' : 's'} ago. Try /update again in ${Math.ceil(wait / 1000)} seconds.`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      await interaction.deferReply();
+      try {
+        return await interaction.editReply({ content: updateMessage(await update()) });
+      } catch (err) {
+        console.error(`/update: ${err.message}`);
+        return interaction.editReply({ content: 'Something went wrong while checking EA. Try again in a minute.' });
       }
     }
   }

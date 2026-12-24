@@ -10,7 +10,7 @@ if (process.argv.includes('--once')) {
   store.close();
   process.exitCode = errors.length ? 1 : 0;
 } else {
-  const stop = startPolling(store);
+  const stop = startPolling(() => checkOnce(store));
   const shutdown = () => {
     stop();
     store.close();

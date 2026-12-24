@@ -6,10 +6,14 @@ export const MAX_RESULT_COUNT = 10;
 
 export const DB_PATH = process.env.DB_PATH || 'matches.db';
 
-export const POLL_INTERVAL_MS = 15 * 60 * 1000;
+export const POLL_INTERVAL_MS = 30 * 60 * 1000;
 // Upper bound on the poll interval while EA keeps failing.
 export const MAX_POLL_INTERVAL_MS = 2 * 60 * 60 * 1000;
 
 export const REQUEST_TIMEOUT_MS = 15_000;
 export const RETRY_ATTEMPTS = 4;
 export const RETRY_BASE_DELAY_MS = 30_000;
+
+// /update: someone is waiting on the reply, so retry once, quickly.
+export const UPDATE_FETCH_OPTS = { attempts: 2, baseDelayMs: 3_000 };
+export const UPDATE_COOLDOWN_MS = 60_000;

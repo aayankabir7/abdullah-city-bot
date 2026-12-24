@@ -1,33 +1,36 @@
 import { POLL_INTERVAL_MS, MAX_POLL_INTERVAL_MS } from './config.js';
-import { checkOnce } from './check.js';
 
-// Runs checkOnce now and then every 15 minutes. afterCheck receives the check
-// result; a failure there is logged and never stops the loop.
-export function startPolling(store, { afterCheck = async () => {}, log = console.log } = {}) {
-  let interval = POLL_INTERVAL_MS;
+// Calls run() now and then every 30 minutes. run() resolves to a check result
+// ({ errors, ... }); a failure there never stops the loop.
+export function startPolling(run, {
+  log = console.log,
+  intervalMs = POLL_INTERVAL_MS,
+  maxIntervalMs = MAX_POLL_INTERVAL_MS,
+  setTimer = setTimeout,
+  clearTimer = clearTimeout,
+} = {}) {
+  let interval = intervalMs;
   let timer;
   let stopped = false;
 
   async function tick() {
-    let errors = [];
+    let failed;
     try {
-      const result = await checkOnce(store);
-      errors = result.errors;
-      await afterCheck(result);
+      failed = (await run()).errors.length > 0;
     } catch (err) {
-      errors = [err];
+      failed = true;
       log(`check failed: ${err.message}`);
     }
     if (stopped) return;
     // Double the wait after a failed check (up to the cap); reset on success.
-    interval = errors.length ? Math.min(interval * 2, MAX_POLL_INTERVAL_MS) : POLL_INTERVAL_MS;
+    interval = failed ? Math.min(interval * 2, maxIntervalMs) : intervalMs;
     log(`next check in ${Math.round(interval / 60000)} min`);
-    timer = setTimeout(tick, interval);
+    timer = setTimer(tick, interval);
   }
 
   tick();
   return () => {
     stopped = true;
-    clearTimeout(timer);
+    clearTimer(timer);
   };
 }

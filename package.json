@@ -11,7 +11,7 @@
     "once": "node src/index.js --once",
     "start": "node src/index.js",
     "bot": "node --env-file=.env src/bot.js",
-    "test": "node --test \"test/*.test.js\""
+    "test": "node --test --test-timeout=30000 \"test/*.test.js\""
   },
   "dependencies": {
     "discord.js": "14.28.1"

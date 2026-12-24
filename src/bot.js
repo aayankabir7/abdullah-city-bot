@@ -1,7 +1,8 @@
 import { Events } from 'discord.js';
-import { DB_PATH } from './config.js';
+import { DB_PATH, UPDATE_FETCH_OPTS } from './config.js';
 import { openDb } from './db.js';
 import { startPolling } from './poller.js';
+import { createCheckRunner } from './runner.js';
 import { createClient, readDiscordConfig } from './client.js';
 import { COMMANDS, handleInteraction } from './commands.js';
 import { afterCheck } from './notify.js';
@@ -17,6 +18,8 @@ try {
 const store = openDb(DB_PATH);
 const client = createClient();
 let stopPolling = () => {};
+// Filled in once Discord is ready; until then /update says it's starting up.
+const services = {};
 
 function shutdown(code = 0) {
   stopPolling();
@@ -28,7 +31,7 @@ process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
 
 client.on(Events.InteractionCreate, (interaction) => {
-  handleInteraction(interaction, store.db).catch((err) => console.error(`/${interaction.commandName} failed: ${err.message}`));
+  handleInteraction(interaction, store.db, services).catch((err) => console.error(`/${interaction.commandName} failed: ${err.message}`));
 });
 
 client.once(Events.ClientReady, async (ready) => {
@@ -39,7 +42,11 @@ client.once(Events.ClientReady, async (ready) => {
     if (!channel?.isTextBased() || channel.guildId !== config.guildId) {
       throw new Error('CHANNEL_ID is not a text channel in the GUILD_ID server');
     }
-    stopPolling = startPolling(store, { afterCheck: (result) => afterCheck(store, channel, result) });
+    const runCheck = createCheckRunner(store, {
+      afterCheck: async (result) => ({ posted: await afterCheck(store, channel, result) }),
+    });
+    services.update = () => runCheck({ fetchOpts: UPDATE_FETCH_OPTS });
+    stopPolling = startPolling(runCheck);
   } catch (err) {
     console.error(`startup failed: ${err.message}`);
     shutdown(1);
