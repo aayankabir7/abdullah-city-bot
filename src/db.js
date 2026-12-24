@@ -47,6 +47,17 @@ CREATE TABLE IF NOT EXISTS player_stats (
   PRIMARY KEY (match_id, player_id)
 );
 
+-- Matches already announced on Discord, so a restart never reposts.
+CREATE TABLE IF NOT EXISTS posted_matches (
+  match_id  TEXT PRIMARY KEY REFERENCES matches(match_id),
+  posted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);
+
 -- Per-player averages that skip did-not-play appearances.
 CREATE VIEW IF NOT EXISTS player_averages AS
 SELECT club_id,
@@ -99,5 +110,40 @@ export function openDb(path) {
     }
   }
 
-  return { db, saveMatch, close: () => db.close() };
+  const getMeta = db.prepare('SELECT value FROM meta WHERE key = ?');
+  const unposted = db.prepare(`
+    SELECT match_id FROM matches
+    WHERE match_id NOT IN (SELECT match_id FROM posted_matches)
+    ORDER BY timestamp, match_id`);
+  const claim = db.prepare('INSERT OR IGNORE INTO posted_matches (match_id) VALUES (?)');
+  const release = db.prepare('DELETE FROM posted_matches WHERE match_id = ?');
+
+  const hasPostedBaseline = () => getMeta.get('posted_baseline') !== undefined;
+
+  // First bot run: treat everything already in the DB as announced so the
+  // channel isn't flooded with old matches. Returns how many were marked.
+  function markAllPosted() {
+    db.exec('BEGIN');
+    try {
+      const { changes } = db.prepare('INSERT OR IGNORE INTO posted_matches (match_id) SELECT match_id FROM matches').run();
+      db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('posted_baseline', datetime('now'))").run();
+      db.exec('COMMIT');
+      return changes;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  return {
+    db,
+    saveMatch,
+    hasPostedBaseline,
+    markAllPosted,
+    unpostedMatchIds: () => unposted.all().map((r) => r.match_id),
+    // Claim before sending so a crash mid-send can't cause a repost later.
+    claimPost: (matchId) => claim.run(matchId).changes === 1,
+    releasePost: (matchId) => release.run(matchId),
+    close: () => db.close(),
+  };
 }

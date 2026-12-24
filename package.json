@@ -10,6 +10,10 @@
   "scripts": {
     "once": "node src/index.js --once",
     "start": "node src/index.js",
+    "bot": "node --env-file=.env src/bot.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "discord.js": "14.28.1"
   }
 }

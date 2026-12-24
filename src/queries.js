@@ -1,0 +1,85 @@
+// Read-only queries used by the Discord report and slash commands.
+import { reviewContext } from './review.js';
+
+// With clubId, also returns the review context (players' usual from earlier
+// matches and the previous match's flag), see reviewContext.
+export function getMatch(db, matchId, clubId) {
+  const match = db.prepare('SELECT * FROM matches WHERE match_id = ?').get(matchId);
+  if (!match) return null;
+  return {
+    match,
+    clubs: db.prepare('SELECT * FROM match_clubs WHERE match_id = ?').all(matchId),
+    players: db.prepare('SELECT * FROM player_stats WHERE match_id = ?').all(matchId),
+    context: clubId ? reviewContext(matchesForReview(db, clubId), clubId, matchId) : undefined,
+  };
+}
+
+// Every match oldest first, with both clubs and our players, for replaying reviews.
+export function matchesForReview(db, clubId) {
+  const order = 'ORDER BY m.timestamp, m.match_id';
+  const matches = db.prepare(`SELECT m.match_id, m.timestamp, m.forfeit FROM matches m ${order}`).all();
+  const byId = new Map(matches.map((match) => [match.match_id, { match, clubs: [], players: [] }]));
+  for (const c of db.prepare('SELECT * FROM match_clubs').all()) byId.get(c.match_id)?.clubs.push(c);
+  for (const p of db.prepare('SELECT * FROM player_stats WHERE club_id = ?').all(clubId)) byId.get(p.match_id)?.players.push(p);
+  return [...byId.values()];
+}
+
+export function latestMatchId(db) {
+  return db.prepare('SELECT match_id FROM matches ORDER BY timestamp DESC, match_id DESC LIMIT 1').get()?.match_id ?? null;
+}
+
+// Gamertags seen for the club, newest first, for /form autocomplete.
+export function playerNames(db, clubId, prefix = '', limit = 25) {
+  return db.prepare(`
+    SELECT p.player_name FROM player_stats p JOIN matches m USING (match_id)
+    WHERE p.club_id = ? AND p.player_name LIKE ? ESCAPE '\\'
+    GROUP BY p.player_name ORDER BY MAX(m.timestamp) DESC LIMIT ?`)
+    .all(clubId, `${prefix.replace(/[\\%_]/g, '\\$&')}%`, limit)
+    .map((r) => r.player_name);
+}
+
+// A player's most recent matches where they actually played.
+export function playerForm(db, clubId, playerName, limit = 5) {
+  const player = db.prepare(`
+    SELECT p.player_id, p.player_name FROM player_stats p JOIN matches m USING (match_id)
+    WHERE p.club_id = ? AND p.player_name = ? COLLATE NOCASE
+    ORDER BY m.timestamp DESC LIMIT 1`).get(clubId, playerName);
+  if (!player) return null;
+
+  const matches = db.prepare(`
+    SELECT m.match_id, m.timestamp, m.forfeit, p.rating, p.goals, p.assists, p.mom, p.red_cards,
+           us.wins, us.losses, us.ties, us.goals AS goals_for, us.goals_against, opp.name AS opponent
+    FROM player_stats p
+    JOIN matches m USING (match_id)
+    JOIN match_clubs us ON us.match_id = p.match_id AND us.club_id = p.club_id
+    LEFT JOIN match_clubs opp ON opp.match_id = p.match_id AND opp.club_id != p.club_id
+    WHERE p.club_id = ? AND p.player_id = ? AND p.did_not_play = 0
+    ORDER BY m.timestamp DESC LIMIT ?`).all(clubId, player.player_id, limit);
+
+  return { playerName: player.player_name, matches };
+}
+
+// How many matches are saved and when the earliest was played, for footers.
+export function savedMatchSummary(db) {
+  const { count, first } = db.prepare('SELECT COUNT(*) AS count, MIN(timestamp) AS first FROM matches').get();
+  return { count, since: first == null ? null : new Date(first * 1000) };
+}
+
+// Players under this many played matches are listed below the ranked ones.
+export const LEADERBOARD_MIN_APPS = 3;
+
+export function leaderboard(db, clubId) {
+  return db.prepare(`
+    SELECT player_id,
+           (SELECT player_name FROM player_stats p2 JOIN matches m USING (match_id)
+            WHERE p2.player_id = p.player_id ORDER BY m.timestamp DESC LIMIT 1) AS player_name,
+           COUNT(*) AS apps,
+           ROUND(AVG(rating), 2) AS avg_rating,
+           SUM(goals) AS goals,
+           SUM(assists) AS assists,
+           SUM(mom) AS motm
+    FROM player_stats p
+    WHERE club_id = ? AND did_not_play = 0
+    GROUP BY player_id
+    ORDER BY apps >= ? DESC, avg_rating DESC, apps DESC`).all(clubId, LEADERBOARD_MIN_APPS);
+}

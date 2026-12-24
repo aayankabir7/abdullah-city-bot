@@ -18,6 +18,21 @@ export function matchesUrl(matchType) {
   return `${API_BASE}/clubs/matches?${params}`;
 }
 
+export function memberStatsUrl() {
+  const params = new URLSearchParams({ platform: PLATFORM, clubId: CLUB_ID });
+  return `${API_BASE}/members/stats?${params}`;
+}
+
+// Season totals for every club member. Single attempt: this backs a slash
+// command, where the user is waiting, so it can't sit through retries.
+export async function fetchMemberStats({ fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  const res = await fetchImpl(memberStatsUrl(), { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`EA returned HTTP ${res.status} for member stats`);
+  const body = await res.json();
+  if (!Array.isArray(body?.members)) throw new Error('Unexpected member stats response: no members list');
+  return body;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // One request with Node's default fetch headers. Throws on timeout, network
