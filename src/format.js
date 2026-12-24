@@ -24,6 +24,13 @@ export const fmtDateTime = formatter({
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 }); // Dec 24, 2026, 3:26 AM CST
 export const fmtTime = formatter({ hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }); // 3:26 AM CST
+const logParts = new Intl.DateTimeFormat('en-CA', {
+  timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+export const fmtLogTime = (date) => {
+  const p = Object.fromEntries(logParts.formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second} ${zoneName(date)}`;
+}; // 2026-12-24 03:26:11 CST
 export const zoneName = (date) => fmtTime(date).split(' ').at(-1); // CST or CDT
 
 // Works on a match_clubs row or a /form row (same wins/losses/ties columns).

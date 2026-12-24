@@ -5,6 +5,9 @@ export const MATCH_TYPES = ['leagueMatch', 'playoffMatch', 'friendlyMatch'];
 export const MAX_RESULT_COUNT = 10;
 
 export const DB_PATH = process.env.DB_PATH || 'matches.db';
+export const BACKUP_DIR = process.env.BACKUP_DIR || 'backups';
+// Name of the single-instance lock; tests override it.
+export const LOCK_NAME = process.env.ACB_LOCK_NAME || 'abdullah-city-bot';
 
 export const POLL_INTERVAL_MS = 30 * 60 * 1000;
 // Upper bound on the poll interval while EA keeps failing.

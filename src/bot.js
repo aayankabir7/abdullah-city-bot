@@ -1,5 +1,7 @@
 import { Events } from 'discord.js';
-import { CLUB_ID, DB_PATH, UPDATE_FETCH_OPTS } from './config.js';
+import { CLUB_ID, DB_PATH, BACKUP_DIR, LOCK_NAME, UPDATE_FETCH_OPTS } from './config.js';
+import { acquireLock, ALREADY_RUNNING_EXIT } from './lock.js';
+import { startDailyBackups } from './backup.js';
 import { createSeasonCache } from './season.js';
 import { createRecapper } from './recap.js';
 import { announceMilestones } from './milestones.js';
@@ -18,10 +20,32 @@ try {
   process.exit(1);
 }
 
+// Never two copies: one from Task Scheduler and one from `npm run bot` would
+// post every match twice.
+if (!(await acquireLock(LOCK_NAME))) {
+  console.error('Another copy of the bot is already running. Stop it first (npm run service:status shows it).');
+  process.exit(ALREADY_RUNNING_EXIT);
+}
+
 const store = openDb(DB_PATH);
 const client = createClient();
 let stopPolling = () => {};
 let stopRecaps = () => {};
+const stopBackups = startDailyBackups(store.db, { dir: BACKUP_DIR });
+
+// When started by the supervisor, exit if it goes away (e.g. the task is
+// stopped) so the bot is never left running unsupervised.
+const supervisorPid = Number(process.env.ACB_SUPERVISOR_PID);
+if (supervisorPid) {
+  setInterval(() => {
+    try {
+      process.kill(supervisorPid, 0);
+    } catch {
+      console.log('supervisor is gone, shutting down');
+      shutdown(0);
+    }
+  }, 15_000).unref();
+}
 // Season stats are shared by /season and milestone checks (one 15-minute
 // cache). update is filled in once Discord is ready.
 const services = { season: createSeasonCache() };
@@ -29,6 +53,7 @@ const services = { season: createSeasonCache() };
 function shutdown(code = 0) {
   stopPolling();
   stopRecaps();
+  stopBackups();
   client.destroy();
   store.close();
   process.exit(code);

@@ -11,6 +11,9 @@
     "once": "node src/index.js --once",
     "start": "node src/index.js",
     "bot": "node --env-file=.env src/bot.js",
+    "service:install": "node scripts/service.js install",
+    "service:remove": "node scripts/service.js remove",
+    "service:status": "node scripts/service.js status",
     "test": "node --test --test-timeout=30000 \"test/*.test.js\""
   },
   "dependencies": {
