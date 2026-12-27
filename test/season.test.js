@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseMemberStats, createSeasonCache, seasonEmbed, SEASON_CACHE_MS } from '../src/season.js';
+import { displayName } from '../src/players.js';
 import { fetchMemberStats, memberStatsUrl } from '../src/api.js';
 
 // Real members/stats response, saved 2026-12-24, with pro names replaced.
@@ -38,7 +39,7 @@ test('parseMemberStats converts strings and leaves out pro names', () => {
 test('season embed lists every member, most games first, without pro names', () => {
   const embed = seasonEmbed({ members: parseMemberStats(fixture), fetchedAt: 0, stale: false });
   const names = [...embed.description.matchAll(/^\*\*(.+?)\*\*/gm)].map((m) => m[1].replace(/\\_/g, '_'));
-  const expected = [...fixture.members].sort((a, b) => b.gamesPlayed - a.gamesPlayed || b.ratingAve - a.ratingAve).map((m) => m.name);
+  const expected = [...fixture.members].sort((a, b) => b.gamesPlayed - a.gamesPlayed || b.ratingAve - a.ratingAve).map((m) => displayName(m.name));
   assert.deepEqual(names, expected);
   assert.doesNotMatch(embed.description, /Pro \d/);
   assert.ok(embed.description.length <= 4096, 'fits in a Discord embed');

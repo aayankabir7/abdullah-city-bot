@@ -2,11 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MessageFlags } from 'discord.js';
 import { handleInteraction, matchChoiceName } from '../src/commands.js';
-import { searchMatches, matchPage } from '../src/queries.js';
+import { matchPage, neighbours, opponentClubs, findOpponent, recentMatches } from '../src/queries.js';
+import { COMMANDS } from '../src/commands.js';
 import { fmtDateTime, fmtDay, fromEpoch } from '../src/format.js';
 import { seasonEmbed, parseMemberStats } from '../src/season.js';
 import {
-  fixture, CLUB, NORMAL_WIN, DRAW, FORFEIT_LOSS, loadDb, manyMatches, report, embedText, fakeInteraction, memberFixture,
+  fixture, CLUB, NORMAL_WIN, DRAW, FORFEIT_LOSS, loadDb, manyMatches, report, fakeInteraction, memberFixture,
 } from './helpers.js';
 
 const newestFirst = [...fixture].sort((a, b) => b.timestamp - a.timestamp);
@@ -35,117 +36,207 @@ test('season stats show their fetch time in Central', () => {
   assert.equal(embed.timestamp, undefined);
 });
 
+const run = async (store, spec) => {
+  const i = fakeInteraction(spec);
+  await handleInteraction(i, store.db);
+  return { i, reply: i.replies[0] };
+};
+const lines = (reply) => reply.embeds[0].description.split('\n');
+const component = (reply, label) => reply.components.flatMap((r) => r.components).find((c) => c.label === label);
+const dropdown = (reply) => reply.components.flatMap((r) => r.components).find((c) => c.custom_id === 'matches:open');
+const footerId = (reply) => reply.embeds[0].footer.text.split(' · ').at(-1);
+const changed = (id, matchId, daysAgo, edit) => {
+  const raw = structuredClone(fixture.find((m) => m.matchId === id));
+  const copy = { ...raw, matchId, timestamp: raw.timestamp - daysAgo * 86400 };
+  edit?.(copy);
+  return copy;
+};
+
 // --- /matches ---
 
-test('/matches lists the last 10 saved matches, newest first', async () => {
+test('/matches lists saved matches newest first, with the date history starts', async () => {
   const store = loadDb();
-  const i = fakeInteraction({ command: 'matches' });
-  await handleInteraction(i, store.db);
-  const { embeds, components } = i.replies[0];
-  const lines = embeds[0].description.split('\n');
-  assert.equal(lines.length, 10);
-  assert.ok(lines[0].includes('❌ **L 0–4** vs MCriters (forfeit)'), lines[0]);
-  assert.ok(lines[0].startsWith('`Dec 24, 3:26 AM`'));
-  assert.ok(lines.find((l) => l.includes('El Nadaplete CF')).includes('✅ **W 8–3**'));
-  assert.equal(embeds[0].footer.text, 'Page 1 of 1 · 10 matches saved · times in US Central (CST)');
-  assert.deepEqual(components, [], 'no buttons when everything fits on one page');
+  const { i, reply } = await run(store, { command: 'matches' });
+  assert.ok(i.deferred);
+  assert.equal(lines(reply).length, 10);
+  assert.ok(lines(reply)[0].startsWith('`Dec 24, 3:26 AM` ❌ **L 0–4** vs MCriters (forfeit)'));
+  assert.equal(reply.embeds[0].footer.text, 'Page 1 of 1 · 10 matches · saved since Dec 24, 2026 · US Central (CST)');
+  assert.equal(component(reply, 'Next ▶'), undefined, 'no buttons when everything fits on one page');
+  assert.deepEqual(dropdown(reply).options.map((o) => o.value), newestFirst.map((m) => m.matchId));
   store.close();
 });
 
-test('/matches pages through older matches with buttons', async () => {
+test('/matches pages with Previous and Next', async () => {
   const store = loadDb(':memory:', manyMatches(3)); // 30 matches
-  const first = fakeInteraction({ command: 'matches' });
-  await handleInteraction(first, store.db);
-  const [newer, older] = first.replies[0].components[0].components;
-  assert.equal(newer.disabled, true);
-  assert.equal(older.disabled, false);
-  assert.match(first.replies[0].embeds[0].footer.text, /^Page 1 of 3 · 30 matches/);
-
-  const click = fakeInteraction({ button: older.custom_id });
-  await handleInteraction(click, store.db);
-  const page2 = click.replies[0];
-  assert.match(page2.embeds[0].footer.text, /^Page 2 of 3/);
-  const page1Lines = first.replies[0].embeds[0].description.split('\n');
-  const page2Lines = page2.embeds[0].description.split('\n');
-  assert.equal(page2Lines.length, 10);
-  assert.ok(page2Lines.every((l) => !page1Lines.includes(l)), 'page 2 shows different matches');
-
-  const last = fakeInteraction({ button: 'matches:page:2' });
-  await handleInteraction(last, store.db);
-  assert.equal(last.replies[0].components[0].components[1].disabled, true, 'Older disabled on the last page');
+  const { reply: first } = await run(store, { command: 'matches' });
+  assert.equal(component(first, '◀ Previous').disabled, true);
+  const { reply: second } = await run(store, { button: component(first, 'Next ▶').custom_id });
+  assert.match(second.embeds[0].footer.text, /^Page 2 of 3 · 30 matches/);
+  assert.ok(lines(second).every((l) => !lines(first).includes(l)));
+  const { reply: last } = await run(store, { button: component(second, 'Next ▶').custom_id });
+  assert.equal(component(last, 'Next ▶').disabled, true);
+  const { reply: back } = await run(store, { button: component(second, '◀ Previous').custom_id });
+  assert.deepEqual(lines(back), lines(first));
   store.close();
 });
 
-test('an out-of-range page from an old button is clamped', () => {
+test('/matches filters by result, club and type, alone or together', async () => {
   const store = loadDb();
-  assert.equal(matchPage(store.db, CLUB, 7).page, 0);
+  for (const [value, icon] of [['W', '✅'], ['D', '➖'], ['L', '❌']]) {
+    const { reply } = await run(store, { command: 'matches', options: { result: value } });
+    const expected = recentMatches(store.db, CLUB).filter((m) => (value === 'W' ? m.wins : value === 'L' ? m.losses : !m.wins && !m.losses));
+    assert.equal(lines(reply).length, expected.length, value);
+    assert.ok(lines(reply).every((l) => l.includes(icon)));
+  }
+  const calm = findOpponent(store.db, CLUB, 'Calm Down');
+  const { reply } = await run(store, { command: 'matches', options: { result: 'D', opponent: calm.clubId, type: 'leagueMatch' } });
+  assert.equal(reply.embeds[0].title, '🗂️ Match history · draws · league · vs Calm Down');
+  assert.match(reply.embeds[0].footer.text, /1 of 10 matches/);
+  const { reply: none } = await run(store, { command: 'matches', options: { type: 'friendlyMatch' } });
+  assert.equal(none.embeds[0].description, 'No saved matches fit those filters.');
+  assert.deepEqual(none.components, [], 'an empty dropdown would be rejected by Discord');
+  store.close();
+});
+
+test('filters survive paging, even through a restart', async () => {
+  const raws = manyMatches(4);
+  const { reply } = await run(loadDb(':memory:', raws), { command: 'matches', options: { result: 'W' } });
+  const restarted = loadDb(':memory:', raws);
+  const { reply: next } = await run(restarted, { button: component(reply, 'Next ▶').custom_id });
+  assert.match(next.embeds[0].title, /wins/);
+  assert.match(next.embeds[0].footer.text, /^Page 2/);
+  assert.ok(lines(next).every((l) => l.includes('✅')));
+  restarted.close();
+});
+
+test('page buttons from before v2 still work', async () => {
+  const store = loadDb(':memory:', manyMatches(3));
+  const { reply } = await run(store, { button: 'matches:page:2' });
+  assert.match(reply.embeds[0].footer.text, /^Page 3 of 3/);
+  assert.equal(matchPage(store.db, CLUB, 99).page, 2, 'too far is clamped');
   assert.equal(matchPage(store.db, CLUB, -3).page, 0);
+  store.close();
+});
+
+test('the dropdown opens the full report privately', async () => {
+  const store = loadDb();
+  const { i, reply } = await run(store, { select: { id: 'matches:open', values: [NORMAL_WIN] } });
+  assert.equal(i.deferOptions.flags, MessageFlags.Ephemeral);
+  assert.equal(footerId(reply), NORMAL_WIN);
+  assert.equal(reply.embeds[0].description, report(store, NORMAL_WIN).embeds[0].description, 'same summary as the match report');
   store.close();
 });
 
 // --- /match ---
 
-test('/match autocomplete labels read like "8-3 W vs El Nadaplete CF, Dec 24"', async () => {
+test('/match opens the latest match', async () => {
   const store = loadDb();
-  const i = fakeInteraction({ command: 'match', autocomplete: true, focused: 'nada' });
-  await handleInteraction(i, store.db);
-  assert.deepEqual(i.replies[0], [{ name: '8-3 W vs El Nadaplete CF, Dec 24', value: NORMAL_WIN }]);
+  const { i, reply } = await run(store, { command: 'match' });
+  assert.ok(i.deferred);
+  assert.equal(footerId(reply), newestFirst[0].matchId);
+  assert.equal(component(reply, 'Newer ▶').disabled, true);
+  assert.equal(component(reply, '◀ Older').disabled, false);
   store.close();
 });
 
-test('/match autocomplete searches by opponent, ignoring case, newest first', async () => {
-  const store = loadDb();
-  const calm = fakeInteraction({ command: 'match', autocomplete: true, focused: 'CALM' });
-  await handleInteraction(calm, store.db);
-  assert.deepEqual(calm.replies[0].map((c) => c.value), [DRAW]);
-
-  const all = fakeInteraction({ command: 'match', autocomplete: true, focused: '' });
-  await handleInteraction(all, store.db);
-  assert.deepEqual(all.replies[0].map((c) => c.value), newestFirst.map((m) => m.matchId));
-  assert.equal(all.replies[0][0].name, '0-4 L vs MCriters (forfeit), Dec 24');
+test('Older and Newer step through every match and back, after a restart too', async () => {
+  let store = loadDb();
+  let { reply } = await run(store, { command: 'match' });
+  const seen = [footerId(reply)];
+  while (!component(reply, '◀ Older').disabled) {
+    store.close();
+    store = loadDb();
+    ({ reply } = await run(store, { button: component(reply, '◀ Older').custom_id }));
+    seen.push(footerId(reply));
+  }
+  assert.deepEqual(seen, newestFirst.map((m) => m.matchId));
+  ({ reply } = await run(store, { button: component(reply, 'Newer ▶').custom_id }));
+  assert.equal(footerId(reply), seen.at(-2));
   store.close();
 });
 
-test('/match autocomplete returns at most 25 choices, each 100 chars or fewer', async () => {
-  const store = loadDb(':memory:', manyMatches(3));
-  const i = fakeInteraction({ command: 'match', autocomplete: true, focused: '' });
-  await handleInteraction(i, store.db);
-  assert.equal(i.replies[0].length, 25);
-  const long = matchChoiceName({ goals_for: 1, goals_against: 0, wins: 1, opponent: 'X'.repeat(150), timestamp: 1798104411, forfeit: 0 });
-  assert.equal(long.length, 100);
-  assert.ok(long.endsWith(', Dec 24'), 'date is kept when the name is cut');
-});
-
-test('/match shows the same report layout as /lastmatch', async () => {
-  const store = loadDb();
-  const pick = fakeInteraction({ command: 'match', options: { match: FORFEIT_LOSS } });
-  await handleInteraction(pick, store.db);
-  const last = fakeInteraction({ command: 'lastmatch' });
-  await handleInteraction(last, store.db);
-  assert.equal(embedText(pick.replies[0]), embedText(last.replies[0]));
-
-  const older = fakeInteraction({ command: 'match', options: { match: NORMAL_WIN } });
-  await handleInteraction(older, store.db);
-  assert.equal(older.replies[0].embeds[0].title, '✅ Win 8–3 vs El Nadaplete CF');
-  assert.ok(older.replies[0].embeds[0].fields.some((f) => f.name.includes('Review')));
+test('matches with the same timestamp are both reachable', () => {
+  const store = loadDb(':memory:', [changed(DRAW, 'a', 0), changed(DRAW, 'b', 0)]);
+  assert.deepEqual({ ...neighbours(store.db, 'b') }, { older: 'a', newer: null });
+  assert.deepEqual({ ...neighbours(store.db, 'a') }, { older: null, newer: 'b' });
   store.close();
 });
 
-test('/match with typed text uses the newest match against that opponent', async () => {
+test('stepping away from a red card match clears its alert', async () => {
   const store = loadDb();
-  const typed = fakeInteraction({ command: 'match', options: { match: 'calm down' } });
-  await handleInteraction(typed, store.db);
-  assert.equal(typed.replies[0].embeds[0].title, '➖ Draw 1–1 vs Calm Down');
-
-  const missing = fakeInteraction({ command: 'match', options: { match: 'Real Madrid' } });
-  await handleInteraction(missing, store.db);
-  assert.equal(missing.replies[0].flags, MessageFlags.Ephemeral);
+  const red = store.db.prepare('SELECT match_id FROM player_stats WHERE red_cards > 0').get().match_id;
+  assert.match((await run(store, { select: { id: 'matches:open', values: [red] } })).reply.content, /🟥/);
+  const { reply } = await run(store, { button: `match:newer:${red}` });
+  assert.equal(reply.content, '');
   store.close();
 });
 
-test('opponent search treats % and _ literally', () => {
-  const store = loadDb();
-  assert.equal(searchMatches(store.db, CLUB, '%').length, 0);
-  assert.equal(searchMatches(store.db, CLUB, '_').length, 0);
+test('/match <opponent> jumps to the most recent meeting, by club ID even after a rename', async () => {
+  const rename = (raw) => { Object.entries(raw.clubs).find(([id]) => id !== CLUB)[1].details.name = 'Old Name FC'; };
+  const store = loadDb(':memory:', [...fixture, changed(DRAW, 'earlier', 5, rename)]);
+  const club = findOpponent(store.db, CLUB, 'Calm Down');
+  assert.equal(club.meetings, 2);
+  for (const opponent of [club.clubId, 'calm down', 'old name']) {
+    assert.equal(footerId((await run(store, { command: 'match', options: { opponent } })).reply), DRAW, opponent);
+  }
   store.close();
+});
+
+test('club autocomplete searches names and returns club IDs, for /match and /matches', async () => {
+  const store = loadDb();
+  for (const command of ['match', 'matches']) {
+    const { reply } = await run(store, { command, autocomplete: true, focused: 'NADA' });
+    assert.deepEqual(reply, [{ name: 'El Nadaplete CF (Dec 24)', value: findOpponent(store.db, CLUB, 'nada').clubId }]);
+  }
+  assert.equal(opponentClubs(store.db, CLUB, '%').length, 0, '% is not a wildcard');
+  store.close();
+});
+
+test('autocomplete and dropdown stay inside Discord limits', async () => {
+  const raws = Array.from({ length: 40 }, (_, k) => changed(DRAW, `c${k}`, k, (raw) => {
+    const [id, club] = Object.entries(raw.clubs).find(([key]) => key !== CLUB);
+    club.details.name = `${k} ${'X'.repeat(150)}`;
+    delete raw.clubs[id];
+    raw.clubs[`9${k}`] = club;
+  }));
+  const store = loadDb(':memory:', raws);
+  const { reply: choices } = await run(store, { command: 'match', autocomplete: true, focused: '' });
+  assert.equal(choices.length, 25);
+  assert.ok(choices.every((c) => c.name.length <= 100 && c.name.endsWith(')')));
+  const { reply } = await run(store, { command: 'matches', options: { result: 'D', opponent: '91', type: 'leagueMatch' } });
+  assert.ok(dropdown(reply).options.every((o) => o.label.length <= 100));
+  assert.ok(reply.embeds[0].title.length <= 256);
+  const { reply: all } = await run(store, { command: 'matches' });
+  assert.ok(all.components.flatMap((r) => r.components).every((c) => c.custom_id.length <= 100));
+  const label = matchChoiceName({ goals_for: 1, goals_against: 0, wins: 1, opponent: 'X'.repeat(150), timestamp: 1798104411, forfeit: 0 });
+  assert.equal(label.length, 100);
+  assert.ok(label.endsWith(', Dec 24'), 'date is kept when the name is cut');
+  store.close();
+});
+
+// --- nothing to show ---
+
+test('unknown clubs and an empty database get a clear private message', async () => {
+  const store = loadDb();
+  const empty = loadDb(':memory:', []);
+  for (const command of ['match', 'matches']) {
+    const unknown = (await run(store, { command, options: { opponent: 'Real Madrid' } })).reply;
+    assert.match(unknown.content, /no saved match against "Real Madrid"/);
+    assert.equal(unknown.flags, MessageFlags.Ephemeral);
+    assert.match((await run(empty, { command })).reply.content, /No matches saved yet/);
+  }
+  store.close();
+  empty.close();
+});
+
+test('buttons and dropdowns that no longer work say to run the command again', async () => {
+  const store = loadDb();
+  assert.match((await run(store, { button: 'match:older:gone' })).reply.content, /Run \/match again/);
+  assert.match((await run(store, { select: { id: 'matches:open', values: ['gone'] } })).reply.content, /Run \/matches again/);
+  assert.match((await run(store, { button: 'something:else' })).reply.content, /Run the command again/);
+  store.close();
+});
+
+test('/lastmatch is gone', () => {
+  assert.ok(!COMMANDS.some((c) => c.name === 'lastmatch'));
 });

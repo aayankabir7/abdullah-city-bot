@@ -1,9 +1,9 @@
-import { DB_PATH } from './config.js';
+import { DB_PATH, BACKUP_DIR } from './config.js';
 import { openDb } from './db.js';
 import { checkOnce } from './check.js';
 import { startPolling } from './poller.js';
 
-const store = openDb(DB_PATH);
+const store = openDb(DB_PATH, { backupDir: BACKUP_DIR });
 
 if (process.argv.includes('--once')) {
   const { errors } = await checkOnce(store);

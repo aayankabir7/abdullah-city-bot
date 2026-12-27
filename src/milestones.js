@@ -1,5 +1,7 @@
 import { getMeta, setMeta } from './db.js';
+import { EMBED } from './colors.js';
 import { esc } from './format.js';
+import { displayName } from './players.js';
 
 export const MILESTONE_STEP = 50;
 // Season stat keys (from parseMemberStats) that get milestones.
@@ -55,8 +57,8 @@ const PHRASE = {
 export function milestoneEmbed(announced) {
   return {
     title: announced.length === 1 ? '🎉 Milestone' : '🎉 Milestones',
-    description: announced.map((a) => `**${esc(a.name)}** ${PHRASE[a.stat](a.level)} for the club!`).join('\n'),
-    color: 0xe67e22,
+    description: announced.map((a) => `**${esc(displayName(a.name))}** ${PHRASE[a.stat](a.level)} for the club!`).join('\n'),
+    color: EMBED.milestone,
   };
 }
 

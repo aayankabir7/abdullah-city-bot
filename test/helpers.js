@@ -32,6 +32,20 @@ export function manyMatches(copies) {
   return out;
 }
 
+// A made-up meeting based on a real one, for repeat opponents. In-memory use only.
+export function rematch(id, matchId, { daysLater = 0, us, them, name } = {}) {
+  const raw = structuredClone(fixture.find((m) => m.matchId === id));
+  const ours = raw.clubs[CLUB];
+  const [, theirs] = Object.entries(raw.clubs).find(([key]) => key !== CLUB);
+  if (name) theirs.details.name = name;
+  if (us !== undefined) {
+    const flags = (gf, ga) => ({ goals: String(gf), goalsAgainst: String(ga), wins: String(+(gf > ga)), losses: String(+(gf < ga)), ties: String(+(gf === ga)) });
+    Object.assign(ours, flags(us, them));
+    Object.assign(theirs, flags(them, us));
+  }
+  return { ...raw, matchId, timestamp: raw.timestamp + daysLater * 86400 };
+}
+
 export const report = (store, id) => buildMatchReport(getMatch(store.db, id, CLUB), CLUB);
 export const embedText = (payload) => JSON.stringify(payload);
 export const field = (payload, prefix) => payload.embeds[0].fields.find((f) => f.name.includes(prefix));
@@ -56,25 +70,28 @@ export function fakeChannel({ failOn = new Set(), failAll = false } = {}) {
 }
 
 export function fakeInteraction({
-  command, options = {}, autocomplete = false, focused = '', button = null, user = { id: 'u1', name: 'Tester' },
+  command, options = {}, autocomplete = false, focused = '', button = null, select = null, user = { id: 'u1', name: 'Tester' },
 }) {
   const replies = [];
   return {
     replies,
     id: `i${Math.random().toString().slice(2, 10)}`,
     commandName: command,
-    customId: button,
+    customId: button ?? select?.id,
+    values: select?.values,
     user: { id: user.id, username: user.name, displayName: user.name },
     member: { displayName: user.name },
     isAutocomplete: () => autocomplete,
     isButton: () => button !== null,
-    isChatInputCommand: () => !autocomplete && button === null,
-    options: { getString: (key) => options[key] ?? null, getFocused: () => focused },
+    isStringSelectMenu: () => select !== null,
+    isChatInputCommand: () => !autocomplete && button === null && select === null,
+    options: { getString: (key) => options[key] ?? null, getBoolean: (key) => options[key] ?? null, getFocused: () => focused },
     deferred: false,
     reply: async (payload) => replies.push(payload),
     respond: async (choices) => replies.push(choices),
     update: async (payload) => replies.push(payload),
-    async deferReply() { this.deferred = true; },
+    async deferReply(options) { this.deferred = true; this.deferOptions = options; },
+    async deferUpdate() { this.deferred = true; },
     editReply: async (payload) => replies.push(payload),
   };
 }

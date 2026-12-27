@@ -1,5 +1,7 @@
 import { getMeta, setMeta } from './db.js';
 import { recentMatches } from './queries.js';
+import { EMBED } from './colors.js';
+import { displayName } from './players.js';
 import { esc, resultOf, fromEpoch, fmtDayTime, zoneName } from './format.js';
 
 // Matches less than this far apart count as one session.
@@ -41,7 +43,7 @@ export function buildRecapEmbed(db, clubId, session) {
 
   // Latest gamertag per player.
   const names = new Map();
-  for (const p of [...players].sort((a, b) => a.timestamp - b.timestamp)) names.set(p.player_id, p.player_name);
+  for (const p of [...players].sort((a, b) => a.timestamp - b.timestamp)) names.set(p.player_id, displayName(p.player_name));
 
   // Top scorer counts every match, forfeits included.
   const goals = new Map();
@@ -74,7 +76,7 @@ export function buildRecapEmbed(db, clubId, session) {
   const embed = {
     title: `📋 Session recap · ${plural(session.length, 'match', 'matches')}`,
     description: `${fmtDayTime(first)} to ${fmtDayTime(last)} ${zoneName(last)}\n\n${lines.join('\n')}`,
-    color: 0x1abc9c,
+    color: EMBED.lineups,
     fields: [
       { name: 'Record', value: `${record.W}W ${record.D}D ${record.L}L`, inline: true },
       { name: 'Goals', value: `${goalsFor} for, ${goalsAgainst} against`, inline: true },

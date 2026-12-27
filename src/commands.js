@@ -1,42 +1,98 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
+import { EMBED } from './colors.js';
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
-  getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, searchMatches,
+  getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, neighbours, opponentClubs,
+  findOpponent, playerId,
   LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
+import { opponentRecord, opponentEmbed } from './opponent.js';
+import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
+import { buildCard, drawCard, cardText } from './card.js';
+import { lineupStats, lineupsMessage } from './lineups.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
-import { createSeasonCache, seasonEmbed } from './season.js';
+import { displayName as playerName, gamertagOf } from './players.js';
+import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
 
 const defaultSeason = createSeasonCache();
 const defaultUpdateCooldown = createCooldown(UPDATE_COOLDOWN_MS);
 
+// Clubs we've faced. The value is the club ID, so a renamed club still matches.
+const OPPONENT_OPTION = {
+  type: ApplicationCommandOptionType.String, name: 'opponent', required: false, autocomplete: true,
+};
+
 export const COMMANDS = [
-  { name: 'lastmatch', description: 'Show the report for the most recent match' },
   {
     name: 'match',
-    description: 'Show the full report for any saved match',
-    options: [{
-      type: ApplicationCommandOptionType.String,
-      name: 'match',
-      description: 'Start typing an opponent',
-      required: true,
-      autocomplete: true,
-    }],
+    description: 'Show the latest match report, or our last match against a club',
+    options: [{ ...OPPONENT_OPTION, description: 'Jump to our most recent match against this club' }],
   },
-  { name: 'matches', description: 'List saved matches, newest first' },
+  {
+    name: 'matches',
+    description: 'List every saved match and open any report',
+    options: [
+      {
+        type: ApplicationCommandOptionType.String,
+        name: 'result',
+        description: 'Only wins, draws or losses',
+        required: false,
+        choices: [{ name: 'Wins', value: 'W' }, { name: 'Draws', value: 'D' }, { name: 'Losses', value: 'L' }],
+      },
+      { ...OPPONENT_OPTION, description: 'Only matches against this club' },
+      {
+        type: ApplicationCommandOptionType.String,
+        name: 'type',
+        description: 'Only one kind of match',
+        required: false,
+        choices: [
+          { name: 'League', value: 'leagueMatch' }, { name: 'Playoff', value: 'playoffMatch' }, { name: 'Friendly', value: 'friendlyMatch' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'opponent',
+    description: 'Our record against a club',
+    options: [{ ...OPPONENT_OPTION, name: 'club', description: 'A club we have faced', required: true }],
+  },
   {
     name: 'form',
     description: "Show a player's last 5 matches",
     options: [{
       type: ApplicationCommandOptionType.String,
       name: 'player',
-      description: 'Gamertag',
+      description: 'Name or gamertag',
       required: true,
       autocomplete: true,
     }],
+  },
+  {
+    name: 'graph',
+    description: 'Line graph of match ratings for a player or the team',
+    options: [
+      { type: ApplicationCommandOptionType.String, name: 'who', description: 'A player, or team', required: true, autocomplete: true },
+      {
+        type: ApplicationCommandOptionType.String,
+        name: 'range',
+        description: `How far back (default: last ${DEFAULT_RANGE} matches)`,
+        required: false,
+        choices: [{ name: `Last ${DEFAULT_RANGE}`, value: 'recent' }, { name: 'All', value: 'all' }],
+      },
+    ],
+  },
+  {
+    name: 'lineups',
+    description: 'Our record with each group and pair of players',
+    options: [{ type: ApplicationCommandOptionType.Boolean, name: 'forfeits', description: 'Include forfeits (left out by default)', required: false }],
+  },
+  {
+    name: 'card',
+    description: 'Player card from the whole season',
+    options: [{ type: ApplicationCommandOptionType.String, name: 'player', description: 'Name or gamertag', required: true, autocomplete: true }],
   },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
@@ -54,12 +110,13 @@ export const COMMANDS = [
 ];
 
 const NO_PINGS = { parse: [] };
+const TYPE_NAME = { leagueMatch: 'league', playoffMatch: 'playoff', friendlyMatch: 'friendly' };
 const MATCHES_PER_PAGE = 10;
 const RESULT_ICON = { W: '✅', L: '❌', D: '➖' };
 const avg = (rows, key) => rows.reduce((sum, r) => sum + (r[key] ?? 0), 0) / rows.length;
 const typeTag = (m) => (m.match_type === 'playoffMatch' ? ' · Playoff' : m.match_type === 'friendlyMatch' ? ' · Friendly' : '');
 
-// Autocomplete label, e.g. "8-3 W vs El Nadaplete CF, Dec 24". Plain text, max 100 chars.
+// Dropdown label, e.g. "8-3 W vs El Nadaplete CF, Dec 24". Plain text, max 100 chars.
 export function matchChoiceName(m) {
   const forfeit = m.forfeit ? ' (forfeit)' : '';
   const date = `, ${fmtDay(fromEpoch(m.timestamp))}`;
@@ -67,32 +124,69 @@ export function matchChoiceName(m) {
   return label.slice(0, 100 - date.length) + date;
 }
 
-export function matchesPageMessage({ rows, total, page, pages }) {
+const RESULT_NAME = { W: 'wins', D: 'draws', L: 'losses' };
+const button = (custom_id, label, disabled) => ({ type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id, label, disabled });
+
+// Filters travel inside the button IDs, so paging works after a restart.
+const pageButtonId = (page, { result, opponent, type }) => `matches:page:${page}:${result ?? ''}:${opponent ?? ''}:${type ?? ''}`;
+
+// One page of match history, with Previous/Next buttons and a dropdown that
+// opens a match. saved comes from savedMatchSummary.
+export function matchesPageMessage({ rows, total, page, pages }, { filters = {}, opponentName = null, saved }) {
   const lines = rows.map((m) => {
     const r = resultOf(m);
     return `\`${fmtDayTime(fromEpoch(m.timestamp))}\` ${RESULT_ICON[r]} **${r} ${m.goals_for}–${m.goals_against}** vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''}${typeTag(m)}`;
   });
-  const zone = rows.length ? zoneName(fromEpoch(rows[0].timestamp)) : 'CT';
+  const active = [
+    RESULT_NAME[filters.result], filters.type && TYPE_NAME[filters.type], opponentName && `vs ${esc(opponentName)}`,
+  ].filter(Boolean);
+  const zone = zoneName(rows.length ? fromEpoch(rows[0].timestamp) : new Date());
   const embed = {
-    title: '🗂️ Match history',
-    description: lines.join('\n') || 'No matches saved yet.',
-    color: 0x3498db,
-    footer: { text: `Page ${page + 1} of ${pages} · ${total} match${total === 1 ? '' : 'es'} saved · times in US Central (${zone})` },
+    title: `🗂️ Match history${active.length ? ` · ${active.join(' · ')}` : ''}`,
+    description: lines.join('\n') || 'No saved matches fit those filters.',
+    color: EMBED.matches,
+    footer: {
+      text: [
+        `Page ${page + 1} of ${pages}`,
+        active.length ? `${total} of ${saved.count} matches` : `${total} match${total === 1 ? '' : 'es'}`,
+        `saved since ${fmtDate(saved.since)}`,
+        `US Central (${zone})`,
+      ].join(' · '),
+    },
   };
   const message = { embeds: [embed], components: [] };
+  if (rows.length) {
+    message.components.push({
+      type: ComponentType.ActionRow,
+      components: [{
+        type: ComponentType.StringSelect,
+        custom_id: 'matches:open',
+        placeholder: 'Open a match report',
+        options: rows.map((m) => ({ label: matchChoiceName(m), value: m.match_id })),
+      }],
+    });
+  }
   if (pages > 1) {
     message.components.push({
       type: ComponentType.ActionRow,
       components: [
-        { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: `matches:page:${page - 1}`, label: '◀ Newer', disabled: page === 0 },
-        { type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id: `matches:page:${page + 1}`, label: 'Older ▶', disabled: page >= pages - 1 },
+        button(pageButtonId(page - 1, filters), '◀ Previous', page === 0),
+        button(pageButtonId(page + 1, filters), 'Next ▶', page >= pages - 1),
       ],
     });
   }
   return message;
 }
 
-export function formEmbed({ playerName, matches }) {
+function historyMessage(db, page, filters) {
+  const opponentName = filters.opponent ? findOpponent(db, CLUB_ID, filters.opponent)?.name : null;
+  return {
+    ...matchesPageMessage(matchPage(db, CLUB_ID, page, MATCHES_PER_PAGE, filters), { filters, opponentName, saved: savedMatchSummary(db) }),
+    allowedMentions: NO_PINGS,
+  };
+}
+
+export function formEmbed({ playerName: tag, matches }) {
   const lines = matches.map((m) => {
     const r = resultOf(m);
     const extras = [m.goals && `${m.goals}G`, m.assists && `${m.assists}A`, m.mom && '🏅', m.red_cards && '🟥']
@@ -100,9 +194,9 @@ export function formEmbed({ playerName, matches }) {
     return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
   });
   return {
-    title: `Form: ${esc(playerName)} (last ${matches.length})`,
+    title: `Form: ${esc(playerName(tag))} (last ${matches.length})`,
     description: `${matches.map(resultOf).join(' ')}\n\n${lines.join('\n')}`,
-    color: 0x3498db,
+    color: EMBED.matches,
     fields: [
       { name: 'Avg rating', value: avg(matches, 'rating').toFixed(2), inline: true },
       { name: 'Goals', value: String(matches.reduce((s, m) => s + (m.goals ?? 0), 0)), inline: true },
@@ -115,7 +209,7 @@ export function formEmbed({ playerName, matches }) {
 export function leaderboardEmbed(rows, { count, since }) {
   const medals = ['🥇', '🥈', '🥉'];
   const line = (r, prefix) =>
-    `${prefix} **${esc(r.player_name)}** · \`${r.avg_rating.toFixed(2)}\` avg · ${r.apps} app${r.apps === 1 ? '' : 's'} · ${r.goals}G ${r.assists}A · ${r.motm} 🏅`;
+    `${prefix} **${esc(playerName(r.player_name))}** · \`${r.avg_rating.toFixed(2)}\` avg · ${r.apps} app${r.apps === 1 ? '' : 's'} · ${r.goals}G ${r.assists}A · ${r.motm} 🏅`;
   const ranked = rows.filter((r) => r.apps >= LEADERBOARD_MIN_APPS);
   const unranked = rows.filter((r) => r.apps < LEADERBOARD_MIN_APPS);
 
@@ -127,12 +221,10 @@ export function leaderboardEmbed(rows, { count, since }) {
   return {
     title: '🏆 Leaderboard (average rating)',
     description: lines.join('\n'),
-    color: 0xf1c40f,
+    color: EMBED.leaderboard,
     footer: { text: `Based on ${count} match${count === 1 ? '' : 'es'} saved since ${fmtDate(since)}` },
   };
 }
-
-const TYPE_NAME = { leagueMatch: 'league', playoffMatch: 'playoff', friendlyMatch: 'friendly' };
 
 // Reply text for /update from a check result ({ saved, posted, errors }).
 export function updateMessage({ saved, posted = 0, errors = [] }) {
@@ -145,22 +237,72 @@ export function updateMessage({ saved, posted = 0, errors = [] }) {
   return text;
 }
 
-const matchReply = (db, id) => ({ ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID), allowedMentions: NO_PINGS });
+// A match report with buttons to step through the others. The buttons name the
+// match they sit under, so they work after a restart and find newer matches.
+function matchReply(db, id) {
+  const { older, newer } = neighbours(db, id);
+  return {
+    content: '', // clears a red card alert when stepping to another match
+    ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID),
+    components: [{
+      type: ComponentType.ActionRow,
+      components: [button(`match:older:${id}`, '◀ Older', !older), button(`match:newer:${id}`, 'Newer ▶', !newer)],
+    }],
+    allowedMentions: NO_PINGS,
+  };
+}
+
+const privately = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
+
+// Players matching what's typed, by display name or gamertag. The value is the gamertag.
+function playerChoices(db, typed, tags = playerNames(db, CLUB_ID, '', -1)) {
+  const start = typed.trim().toLowerCase();
+  return tags
+    .filter((tag) => [tag, playerName(tag)].some((name) => name.toLowerCase().startsWith(start)))
+    .slice(0, 25)
+    .map((tag) => ({ name: playerName(tag) === tag ? tag : `${playerName(tag)} (${tag})`, value: tag }));
+}
+
+// Clubs we've faced, newest first. The name is cut so the label fits Discord's 100 characters.
+function clubChoices(db, typed) {
+  return opponentClubs(db, CLUB_ID, typed).slice(0, 25).map((c) => {
+    const detail = ` (${c.meetings > 1 ? `${c.meetings} matches, last ` : ''}${fmtDay(fromEpoch(c.lastPlayed))})`;
+    return { name: c.name.slice(0, 100 - detail.length) + detail, value: c.clubId };
+  });
+}
 
 async function handleAutocomplete(interaction, db) {
   const typed = interaction.options.getFocused();
-  if (interaction.commandName === 'match') {
-    const choices = searchMatches(db, CLUB_ID, typed).map((m) => ({ name: matchChoiceName(m), value: m.match_id }));
-    return interaction.respond(choices);
+  if (['match', 'matches', 'opponent'].includes(interaction.commandName)) return interaction.respond(clubChoices(db, typed));
+  if (interaction.commandName === 'card') {
+    return interaction.respond(playerChoices(db, typed, savedSeason(db)?.members.map((m) => m.name)));
   }
-  const names = playerNames(db, CLUB_ID, typed);
-  return interaction.respond(names.map((name) => ({ name, value: name })));
+  if (interaction.commandName === 'graph' && TEAM.startsWith(typed.trim().toLowerCase())) {
+    return interaction.respond([{ name: 'Team', value: TEAM }, ...playerChoices(db, typed)].slice(0, 25));
+  }
+  return interaction.respond(playerChoices(db, typed));
 }
 
-async function handleButton(interaction, db) {
-  const [kind, a, b] = interaction.customId.split(':');
-  if (kind === 'matches' && a === 'page') {
-    return interaction.update(matchesPageMessage(matchPage(db, CLUB_ID, Number(b), MATCHES_PER_PAGE)));
+const EXPIRED = { match: '/match', matches: '/matches' };
+
+async function handleComponent(interaction, db) {
+  const [kind, a, b, ...rest] = interaction.customId.split(':');
+  if (kind === 'matches' && a === 'page' && /^-?\d+$/.test(b)) {
+    const [result, opponent, type] = rest;
+    await interaction.deferUpdate();
+    return interaction.editReply(historyMessage(db, Number(b), { result: result || null, opponent: opponent || null, type: type || null }));
+  }
+  if (kind === 'matches' && a === 'open') {
+    // Opened privately, so browsing doesn't fill the channel or replace the list.
+    const id = interaction.values?.[0];
+    if (id && getMatch(db, id)) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return interaction.editReply(matchReply(db, id));
+    }
+  }
+  if (kind === 'match' && (a === 'older' || a === 'newer') && getMatch(db, b)) {
+    await interaction.deferUpdate();
+    return interaction.editReply(matchReply(db, neighbours(db, b)[a] ?? b));
   }
   if (kind === 'tonight' && STATUSES[b]) {
     if (!pollState(db, a)) {
@@ -169,6 +311,8 @@ async function handleButton(interaction, db) {
     setResponse(db, { pollId: a, userId: interaction.user.id, name: displayName(interaction), status: b });
     return interaction.update(tonightMessage(pollState(db, a)));
   }
+  // Anything left is from an old version of the bot or a match that's gone.
+  return privately(interaction, `This one doesn't work any more. Run ${EXPIRED[kind] ?? 'the command'} again.`);
 }
 
 // services: season (cached EA season stats), update (runs a check and posts,
@@ -178,35 +322,77 @@ export async function handleInteraction(interaction, db, {
   season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown,
 } = {}) {
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
-  if (interaction.isButton?.()) return handleButton(interaction, db);
+  if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db);
   if (!interaction.isChatInputCommand()) return;
 
   switch (interaction.commandName) {
-    case 'lastmatch': {
-      const id = latestMatchId(db);
-      if (!id) return interaction.reply({ content: 'No matches logged yet.', flags: MessageFlags.Ephemeral });
-      return interaction.reply(matchReply(db, id));
-    }
     case 'match': {
-      // Normally the autocomplete value (a match ID). If they typed text and
-      // pressed enter instead, use the newest match against that opponent.
-      const typed = interaction.options.getString('match', true);
-      const id = getMatch(db, typed) ? typed : searchMatches(db, CLUB_ID, typed, 1)[0]?.match_id;
-      if (!id) {
-        return interaction.reply({ content: `No saved match found for "${esc(typed)}". Pick one from the list.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
-      }
-      return interaction.reply(matchReply(db, id));
+      const typed = interaction.options.getString('opponent');
+      const club = typed ? findOpponent(db, CLUB_ID, typed) : null;
+      if (typed && !club) return privately(interaction, `We have no saved match against "${esc(typed)}". Pick a club from the list.`);
+      const id = club ? club.lastMatchId : latestMatchId(db);
+      if (!id) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply(matchReply(db, id));
     }
     case 'matches': {
-      return interaction.reply({ ...matchesPageMessage(matchPage(db, CLUB_ID, 0, MATCHES_PER_PAGE)), allowedMentions: NO_PINGS });
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      const typed = interaction.options.getString('opponent');
+      const club = typed ? findOpponent(db, CLUB_ID, typed) : null;
+      if (typed && !club) return privately(interaction, `We have no saved match against "${esc(typed)}". Pick a club from the list.`);
+      await interaction.deferReply();
+      return interaction.editReply(historyMessage(db, 0, {
+        result: interaction.options.getString('result'), opponent: club?.clubId ?? null, type: interaction.options.getString('type'),
+      }));
+    }
+    case 'opponent': {
+      const typed = interaction.options.getString('club', true);
+      const club = findOpponent(db, CLUB_ID, typed);
+      if (!club) return privately(interaction, `We have no saved match against "${esc(typed)}". Pick a club from the list.`);
+      await interaction.deferReply();
+      return interaction.editReply({ embeds: [opponentEmbed(club.name, opponentRecord(db, CLUB_ID, club.clubId))], allowedMentions: NO_PINGS });
     }
     case 'form': {
-      const name = interaction.options.getString('player', true);
+      const name = gamertagOf(interaction.options.getString('player', true));
       const form = playerForm(db, CLUB_ID, name);
       if (!form?.matches.length) {
         return interaction.reply({ content: `No played matches found for ${esc(name)}.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
       }
       return interaction.reply({ embeds: [formEmbed(form)], allowedMentions: NO_PINGS });
+    }
+    case 'graph': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      const typed = interaction.options.getString('who', true).trim();
+      const who = typed.toLowerCase() === TEAM ? TEAM : playerId(db, CLUB_ID, gamertagOf(typed));
+      if (!who) return privately(interaction, `No saved matches found for ${esc(typed)}. Pick a player from the list, or team.`);
+      await interaction.deferReply();
+      const { png, text, message } = ratingGraph(db, CLUB_ID, who, interaction.options.getString('range') === 'all' ? null : DEFAULT_RANGE);
+      if (message) return interaction.editReply({ content: message });
+      return interaction.editReply({ files: [{ attachment: png, name: 'ratings.png', description: text }], allowedMentions: NO_PINGS });
+    }
+    case 'lineups': {
+      const forfeits = interaction.options.getBoolean('forfeits') ?? false;
+      const stats = lineupStats(db, CLUB_ID, { forfeits });
+      if (!stats.counted) {
+        return privately(interaction, stats.forfeitsLeftOut ? 'Only forfeits are saved so far. Set forfeits to true to include them.' : 'No matches saved yet.');
+      }
+      await interaction.deferReply();
+      return interaction.editReply({ ...lineupsMessage(stats, { forfeits }), allowedMentions: NO_PINGS });
+    }
+    case 'card': {
+      const typed = gamertagOf(interaction.options.getString('player', true)).trim();
+      const saved = savedSeason(db);
+      if (!saved) {
+        return privately(interaction, 'No season totals saved yet, so there are no cards. The bot saves them the next time it gets them from EA, usually within 30 minutes. Running /season does it right away.');
+      }
+      const member = saved.members.find((m) => m.name.toLowerCase() === typed.toLowerCase());
+      if (!member) return privately(interaction, `${esc(playerName(typed))} isn't in the saved season totals. Pick a player from the list.`);
+      const card = buildCard(member);
+      if (!card) return privately(interaction, `${esc(playerName(member.name))} has no games in the season totals yet.`);
+      await interaction.deferReply();
+      return interaction.editReply({
+        files: [{ attachment: drawCard(card, new Date(saved.fetchedAt)), name: 'card.png', description: cardText(card) }], allowedMentions: NO_PINGS,
+      });
     }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);

@@ -2,7 +2,7 @@ import { Events } from 'discord.js';
 import { CLUB_ID, DB_PATH, BACKUP_DIR, LOCK_NAME, UPDATE_FETCH_OPTS } from './config.js';
 import { acquireLock, ALREADY_RUNNING_EXIT } from './lock.js';
 import { startDailyBackups } from './backup.js';
-import { createSeasonCache } from './season.js';
+import { createSeasonCache, saveSeason } from './season.js';
 import { createRecapper } from './recap.js';
 import { announceMilestones } from './milestones.js';
 import { openDb } from './db.js';
@@ -27,7 +27,7 @@ if (!(await acquireLock(LOCK_NAME))) {
   process.exit(ALREADY_RUNNING_EXIT);
 }
 
-const store = openDb(DB_PATH);
+const store = openDb(DB_PATH, { backupDir: BACKUP_DIR });
 const client = createClient();
 let stopPolling = () => {};
 let stopRecaps = () => {};
@@ -48,7 +48,7 @@ if (supervisorPid) {
 }
 // Season stats are shared by /season and milestone checks (one 15-minute
 // cache). update is filled in once Discord is ready.
-const services = { season: createSeasonCache() };
+const services = { season: createSeasonCache({ onFetch: (data) => saveSeason(store.db, data) }) };
 
 function shutdown(code = 0) {
   stopPolling();
@@ -62,7 +62,7 @@ process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
 
 client.on(Events.InteractionCreate, (interaction) => {
-  handleInteraction(interaction, store.db, services).catch((err) => console.error(`/${interaction.commandName} failed: ${err.message}`));
+  handleInteraction(interaction, store.db, services).catch((err) => console.error(`${interaction.commandName ? `/${interaction.commandName}` : interaction.customId} failed: ${err.message}`));
 });
 
 client.once(Events.ClientReady, async (ready) => {
