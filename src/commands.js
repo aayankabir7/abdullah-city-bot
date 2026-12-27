@@ -8,10 +8,11 @@ import {
 import { buildMatchReport } from './report.js';
 import { opponentRecord, opponentEmbed } from './opponent.js';
 import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
+import { buildCard, drawCard, cardText } from './card.js';
 import { lineupStats, lineupsMessage } from './lineups.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
-import { createSeasonCache, seasonEmbed } from './season.js';
+import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
 
@@ -86,6 +87,11 @@ export const COMMANDS = [
     name: 'lineups',
     description: 'Our record with each group and pair of players',
     options: [{ type: ApplicationCommandOptionType.Boolean, name: 'forfeits', description: 'Include forfeits (left out by default)', required: false }],
+  },
+  {
+    name: 'card',
+    description: 'Player card from the whole season',
+    options: [{ type: ApplicationCommandOptionType.String, name: 'player', description: 'Name or gamertag', required: true, autocomplete: true }],
   },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
@@ -248,9 +254,9 @@ function matchReply(db, id) {
 const privately = (interaction, content) => interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
 
 // Players matching what's typed, by display name or gamertag. The value is the gamertag.
-function playerChoices(db, typed) {
+function playerChoices(db, typed, tags = playerNames(db, CLUB_ID, '', -1)) {
   const start = typed.trim().toLowerCase();
-  return playerNames(db, CLUB_ID, '', -1)
+  return tags
     .filter((tag) => [tag, playerName(tag)].some((name) => name.toLowerCase().startsWith(start)))
     .slice(0, 25)
     .map((tag) => ({ name: playerName(tag) === tag ? tag : `${playerName(tag)} (${tag})`, value: tag }));
@@ -267,6 +273,9 @@ function clubChoices(db, typed) {
 async function handleAutocomplete(interaction, db) {
   const typed = interaction.options.getFocused();
   if (['match', 'matches', 'opponent'].includes(interaction.commandName)) return interaction.respond(clubChoices(db, typed));
+  if (interaction.commandName === 'card') {
+    return interaction.respond(playerChoices(db, typed, savedSeason(db)?.members.map((m) => m.name)));
+  }
   if (interaction.commandName === 'graph' && TEAM.startsWith(typed.trim().toLowerCase())) {
     return interaction.respond([{ name: 'Team', value: TEAM }, ...playerChoices(db, typed)].slice(0, 25));
   }
@@ -368,6 +377,21 @@ export async function handleInteraction(interaction, db, {
       }
       await interaction.deferReply();
       return interaction.editReply({ ...lineupsMessage(stats, { forfeits }), allowedMentions: NO_PINGS });
+    }
+    case 'card': {
+      const typed = gamertagOf(interaction.options.getString('player', true)).trim();
+      const saved = savedSeason(db);
+      if (!saved) {
+        return privately(interaction, 'No season totals saved yet, so there are no cards. The bot saves them the next time it gets them from EA, usually within 30 minutes. Running /season does it right away.');
+      }
+      const member = saved.members.find((m) => m.name.toLowerCase() === typed.toLowerCase());
+      if (!member) return privately(interaction, `${esc(playerName(typed))} isn't in the saved season totals. Pick a player from the list.`);
+      const card = buildCard(member);
+      if (!card) return privately(interaction, `${esc(playerName(member.name))} has no games in the season totals yet.`);
+      await interaction.deferReply();
+      return interaction.editReply({
+        files: [{ attachment: drawCard(card, new Date(saved.fetchedAt)), name: 'card.png', description: cardText(card) }], allowedMentions: NO_PINGS,
+      });
     }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);

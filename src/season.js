@@ -21,19 +21,30 @@ export function parseMemberStats(body) {
     passSuccess: toNum(m.passSuccessRate),
     tackleSuccess: toNum(m.tackleSuccessRate),
     shotSuccess: toNum(m.shotSuccessRate),
+    tacklesMade: toNum(m.tacklesMade),
+    cleanSheetsGk: toNum(m.cleanSheetsGK),
   }));
 }
 
 // Fetches at most once per ttl. Callers arriving during a fetch share it. If
-// EA fails and an older copy exists, that copy is returned marked stale.
-export function createSeasonCache({ fetchStats = fetchMemberStats, now = Date.now, ttlMs = SEASON_CACHE_MS } = {}) {
+// EA fails and an older copy exists, that copy is returned marked stale. onFetch
+// gets each fresh copy (the bot saves it for /card); if it fails, that's only logged.
+export function createSeasonCache({ fetchStats = fetchMemberStats, now = Date.now, ttlMs = SEASON_CACHE_MS, onFetch = () => {} } = {}) {
   let cached = null;
   let inflight = null;
 
   return async function getSeason() {
     if (cached && now() - cached.fetchedAt < ttlMs) return { ...cached, stale: false };
     inflight ??= fetchStats()
-      .then((body) => (cached = { members: parseMemberStats(body), fetchedAt: now() }))
+      .then((body) => {
+        cached = { members: parseMemberStats(body), fetchedAt: now() };
+        try {
+          onFetch(cached);
+        } catch (err) {
+          console.error(`could not save season totals: ${err.message}`);
+        }
+        return cached;
+      })
       .finally(() => { inflight = null; });
     try {
       return { ...(await inflight), stale: false };
@@ -42,6 +53,38 @@ export function createSeasonCache({ fetchStats = fetchMemberStats, now = Date.no
       throw err;
     }
   };
+}
+
+const SEASON_COLUMNS = {
+  player_name: 'name', position: 'position', games: 'games', win_rate: 'winRate', goals: 'goals', assists: 'assists',
+  avg_rating: 'avgRating', motm: 'motm', red_cards: 'redCards', pass_success: 'passSuccess', tackle_success: 'tackleSuccess',
+  shot_success: 'shotSuccess', tackles_made: 'tacklesMade', clean_sheets_gk: 'cleanSheetsGk',
+};
+
+// Replaces the saved season totals with a fresh copy. An empty list from EA
+// never wipes what's there.
+export function saveSeason(db, { members, fetchedAt }) {
+  if (!members.length) return;
+  const columns = Object.keys(SEASON_COLUMNS);
+  const insert = db.prepare(`INSERT OR REPLACE INTO season_stats (${columns.join(', ')}, fetched_at)
+    VALUES (${columns.map(() => '?').join(', ')}, ?)`);
+  db.exec('BEGIN');
+  try {
+    db.exec('DELETE FROM season_stats');
+    for (const m of members) insert.run(...Object.values(SEASON_COLUMNS).map((key) => m[key] ?? null), fetchedAt);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+// The last saved copy as { members, fetchedAt }, most games first, or null.
+export function savedSeason(db) {
+  const rows = db.prepare('SELECT * FROM season_stats ORDER BY games DESC, player_name').all();
+  if (!rows.length) return null;
+  const members = rows.map((r) => Object.fromEntries(Object.entries(SEASON_COLUMNS).map(([column, key]) => [key, r[column]])));
+  return { members, fetchedAt: rows[0].fetched_at };
 }
 
 const pctText = (value) => (value == null ? '–' : `${value}%`);

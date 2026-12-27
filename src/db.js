@@ -1,3 +1,5 @@
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
@@ -104,6 +106,58 @@ WHERE did_not_play = 0
 GROUP BY club_id, player_id;
 `;
 
+// Changes made after the first release, applied in order. PRAGMA user_version
+// is how many have run. Only ever add to the end.
+const MIGRATIONS = [
+  // 1: EA's season totals, the last copy fetched. Used by /card.
+  `CREATE TABLE season_stats (
+    player_name     TEXT PRIMARY KEY,
+    position        TEXT,
+    games           INTEGER,
+    win_rate        REAL,
+    goals           INTEGER,
+    assists         INTEGER,
+    avg_rating      REAL,
+    motm            INTEGER,
+    red_cards       INTEGER,
+    pass_success    REAL,
+    tackle_success  REAL,
+    shot_success    REAL,
+    tackles_made    INTEGER,
+    clean_sheets_gk INTEGER,
+    fetched_at      INTEGER NOT NULL
+  )`,
+];
+
+const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;
+
+// Backs the database up before its first change. A failed backup stops the
+// migration. The name doesn't match daily backups, so it's never cleaned up.
+function migrate(db, { backupDir, hasData, log }) {
+  const from = versionOf(db);
+  if (from >= MIGRATIONS.length) return;
+  if (hasData) {
+    mkdirSync(backupDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = join(backupDir, `before-migration-${from + 1}-${stamp}.db`);
+    if (existsSync(file)) rmSync(file);
+    db.prepare('VACUUM INTO ?').run(file);
+    log(`backed up database to ${file} before updating it`);
+  }
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    // Read again inside the lock, in case another process got here first.
+    for (let v = versionOf(db); v < MIGRATIONS.length; v++) {
+      db.exec(MIGRATIONS[v]);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 export function getMeta(db, key) {
   return db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null;
 }
@@ -112,8 +166,15 @@ export function setMeta(db, key, value) {
   db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(key, String(value));
 }
 
-export function openDb(path) {
+export function openDb(path, { backupDir = join(dirname(path), 'backups'), log = console.log } = {}) {
   const db = new DatabaseSync(path);
+  const hasData = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'matches'").get());
+  try {
+    migrate(db, { backupDir, hasData, log });
+  } catch (err) {
+    db.close();
+    throw err;
+  }
   db.exec(SCHEMA);
 
   const insertMatch = db.prepare(`

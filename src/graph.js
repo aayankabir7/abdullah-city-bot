@@ -1,5 +1,6 @@
 // Rating graphs as PNGs, drawn from saved matches only.
 import { createCanvas } from '@napi-rs/canvas';
+import { NAVY, RED, WHITE, ORANGE, MUTED, LINE as GRID, FONT, fit } from './draw.js';
 import { displayName, rosterIndex } from './players.js';
 import { fmtDay, fromEpoch } from './format.js';
 import { fullTime, leftEarly } from './summary.js';
@@ -12,12 +13,8 @@ export const REGULAR_SHARE = 0.5;
 
 const W = 1200;
 const H = 675;
-const NAVY = '#0B1B3A';
-const GRID = '#24365C';
-const INK = '#FFFFFF';
-const MUTED = '#A9B7D4';
-const FONT = '"Segoe UI", Arial, sans-serif';
-const COLORS = ['#FF4D5E', '#FFFFFF', '#FF9F1C']; // red, white, orange
+const INK = WHITE;
+const COLORS = [RED, WHITE, ORANGE];
 const DASHES = [[], [14, 9], [2, 8]];
 const SHAPES = ['circle', 'square', 'triangle'];
 
@@ -94,14 +91,6 @@ function drawMarker(ctx, x, y, { color, shape }, hollow, r = 6) {
   ctx.fill();
   path(hollow ? r - 1 : r);
   if (hollow) { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }
-}
-
-// Shortens text until it fits.
-function fit(ctx, text, width) {
-  if (ctx.measureText(text).width <= width) return text;
-  let cut = [...text];
-  while (cut.length && ctx.measureText(`${cut.join('')}…`).width > width) cut = cut.slice(0, -1);
-  return `${cut.join('')}…`;
 }
 
 // Draws the graph. Returns a PNG buffer.
