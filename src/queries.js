@@ -1,8 +1,8 @@
 // Read-only queries used by the Discord report and slash commands.
-import { positionHistory } from './summary.js';
+import { replaySummaries } from './summary.js';
 
-// With clubId, also returns our players' averages per position from earlier
-// matches, see positionHistory.
+// With clubId, also returns the match summary. It's rebuilt from the saved
+// matches each time, so rule changes apply to old matches too.
 export function getMatch(db, matchId, clubId) {
   const match = db.prepare('SELECT * FROM matches WHERE match_id = ?').get(matchId);
   if (!match) return null;
@@ -10,7 +10,7 @@ export function getMatch(db, matchId, clubId) {
     match,
     clubs: db.prepare('SELECT * FROM match_clubs WHERE match_id = ?').all(matchId),
     players: db.prepare('SELECT * FROM player_stats WHERE match_id = ?').all(matchId),
-    history: clubId ? positionHistory(allMatches(db), clubId, matchId) : undefined,
+    summary: clubId ? replaySummaries(allMatches(db), clubId, matchId) : undefined,
   };
 }
 

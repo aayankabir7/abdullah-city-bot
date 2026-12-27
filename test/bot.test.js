@@ -17,14 +17,15 @@ import {
 
 // --- match report ---
 
-test('forfeit loss says so and only notes who did not play', () => {
+test('forfeit loss gets one line plus who played', () => {
   const store = loadDb();
   const payload = report(store, FORFEIT_LOSS);
   const embed = payload.embeds[0];
   assert.equal(embed.title, '❌ Loss 0–4 vs MCriters (forfeit)');
-  assert.match(embed.description, /Forfeit:.*Abdullah City didn't finish the match, so MCriters take the win/);
+  assert.match(embed.description, /^🏳️ .*(Abdullah City.*MCriters|MCriters.*Abdullah City)/);
   const text = embedText(payload);
-  assert.match(embed.description, /\*Didn't play: Big Randy, U\. Tickletop\.\*$/);
+  assert.match(embed.description, /\*Played: AK7, A\. Jr, Ahugaard\.\*$/);
+  assert.doesNotMatch(text, /Big Randy|Tickletop/);
   assert.doesNotMatch(text, /Opponent\d+/, 'opposing players never appear');
   store.close();
 });
@@ -33,7 +34,8 @@ test('forfeit win credits our club', () => {
   const store = loadDb();
   const embed = report(store, FORFEIT_WIN).embeds[0];
   assert.match(embed.title, /^✅ Win 5–2 vs C0PIUM FC \(forfeit\)$/);
-  assert.match(embed.description, /C0PIUM FC didn't finish the match, so Abdullah City take the win/);
+  assert.equal(embed.description.split('\n\n').length, 2, 'one line, then who played');
+  assert.deepEqual(embed.fields, []);
   store.close();
 });
 
@@ -180,7 +182,7 @@ test('/form skips matches the player did not play and ignores case', async () =>
   const i = fakeInteraction({ command: 'form', options: { player: 'sick_meerkat' } });
   await handleInteraction(i, store.db);
   const embed = i.replies[0].embeds[0];
-  assert.match(embed.title, /^Form: Sick\\_Meerkat \(last 5\)$/);
+  assert.match(embed.title, /^Form: Big Randy \(last 5\)$/);
 
   const played = [...fixture].sort((a, b) => b.timestamp - a.timestamp)
     .map((m) => m.players[CLUB]?.[Object.keys(m.players[CLUB]).find((id) => m.players[CLUB][id].playername === 'Sick_Meerkat')])
@@ -188,6 +190,14 @@ test('/form skips matches the player did not play and ignores case', async () =>
     .slice(0, 5);
   const expectedAvg = played.reduce((s, p) => s + Number(p.rating), 0) / played.length;
   assert.equal(embed.fields.find((f) => f.name === 'Avg rating').value, expectedAvg.toFixed(2));
+  store.close();
+});
+
+test('/form accepts a display name typed by hand', async () => {
+  const store = loadDb();
+  const i = fakeInteraction({ command: 'form', options: { player: 'big randy' } });
+  await handleInteraction(i, store.db);
+  assert.match(i.replies[0].embeds[0].title, /^Form: Big Randy/);
   store.close();
 });
 
@@ -203,7 +213,10 @@ test('/form autocomplete suggests only our players', async () => {
   const store = loadDb();
   const i = fakeInteraction({ autocomplete: true, focused: 's' });
   await handleInteraction(i, store.db);
-  assert.deepEqual(i.replies[0].map((c) => c.value), ['Sick_Meerkat']);
+  assert.deepEqual(i.replies[0], [{ name: 'Big Randy (Sick_Meerkat)', value: 'Sick_Meerkat' }]);
+  const byName = fakeInteraction({ autocomplete: true, focused: 'ak' });
+  await handleInteraction(byName, store.db);
+  assert.deepEqual(byName.replies[0], [{ name: 'AK7 (2punchz)', value: '2punchz' }]);
   const all = fakeInteraction({ autocomplete: true, focused: '' });
   await handleInteraction(all, store.db);
   assert.ok(all.replies[0].every((c) => !c.value.startsWith('Opponent')));
@@ -219,7 +232,7 @@ test('/leaderboard ranks by average rating and leaves out DNP appearances', asyn
   const ratings = lines.map((l) => Number(l.match(/`([\d.]+)` avg/)[1]));
   assert.deepEqual(ratings, [...ratings].sort((a, b) => b - a));
   // Sick_Meerkat had 2 DNPs in the fixture, so 7 apps, not 9.
-  assert.match(lines.find((l) => l.includes('Sick\\_Meerkat')), / 7 apps /);
+  assert.match(lines.find((l) => l.includes('Big Randy')), / 7 apps /);
   store.close();
 });
 
@@ -229,11 +242,11 @@ test('/leaderboard puts players with fewer than 3 matches below the rest', async
   await handleInteraction(i, store.db);
   const [ranked, unranked] = i.replies[0].embeds[0].description.split('\n\n');
   // Avy73 averages 7.70 from 1 match, higher than Ahu15's 7.56 from 10.
-  assert.ok(!ranked.includes('Avy73'));
-  assert.ok(ranked.includes('Ahu15'));
+  assert.ok(!ranked.includes('Narra'));
+  assert.ok(ranked.includes('Ahugaard'));
   const [heading, ...rest] = unranked.split('\n');
   assert.equal(heading, '**Not enough games** (fewer than 3 matches)');
-  assert.deepEqual(rest, ['· **Avy73** · `7.70` avg · 1 app · 0G 1A · 0 🏅']);
+  assert.deepEqual(rest, ['· **Narra** · `7.70` avg · 1 app · 0G 1A · 0 🏅']);
   store.close();
 });
 
@@ -252,7 +265,7 @@ test('/season defers, then replies with the cached season stats', async () => {
   const i = fakeInteraction({ command: 'season' });
   await handleInteraction(i, store.db, { season });
   assert.ok(i.deferred, 'deferred so a slow EA response does not time out');
-  assert.match(i.replies[0].embeds[0].description, /\*\*itzUzy\*\* · FWD · 146 games/);
+  assert.match(i.replies[0].embeds[0].description, /\*\*U\. Tickletop\*\* · FWD · 146 games/);
   store.close();
 });
 

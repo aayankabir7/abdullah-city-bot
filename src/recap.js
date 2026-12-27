@@ -1,5 +1,6 @@
 import { getMeta, setMeta } from './db.js';
 import { recentMatches } from './queries.js';
+import { displayName } from './players.js';
 import { esc, resultOf, fromEpoch, fmtDayTime, zoneName } from './format.js';
 
 // Matches less than this far apart count as one session.
@@ -41,7 +42,7 @@ export function buildRecapEmbed(db, clubId, session) {
 
   // Latest gamertag per player.
   const names = new Map();
-  for (const p of [...players].sort((a, b) => a.timestamp - b.timestamp)) names.set(p.player_id, p.player_name);
+  for (const p of [...players].sort((a, b) => a.timestamp - b.timestamp)) names.set(p.player_id, displayName(p.player_name));
 
   // Top scorer counts every match, forfeits included.
   const goals = new Map();

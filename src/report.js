@@ -1,5 +1,5 @@
 import { esc, n, fmtRating, resultOf, fmtDateTime, fromEpoch } from './format.js';
-import { buildSummary, summaryText } from './summary.js';
+import { summaryText } from './summary.js';
 import { displayName } from './players.js';
 
 const COLORS = { W: 0x2ecc71, L: 0xe74c3c, D: 0x95a5a6 };
@@ -9,8 +9,8 @@ const MATCH_TYPE_LABEL = { leagueMatch: 'League', playoffMatch: 'Playoff', frien
 const nameOf = (p) => esc(displayName(p.player_name));
 
 // Builds a Discord message payload ({ content, embeds }) for one match.
-// history comes from getMatch and feeds the summary's comparisons.
-export function buildMatchReport({ match, clubs, players, history }, clubId) {
+// summary comes from getMatch. Forfeits show only the summary and any red cards.
+export function buildMatchReport({ match, clubs, players, summary }, clubId) {
   const us = clubs.find((c) => c.club_id === clubId);
   const them = clubs.find((c) => c.club_id !== clubId);
   const result = resultOf(us);
@@ -29,9 +29,9 @@ export function buildMatchReport({ match, clubs, players, history }, clubId) {
   const theirSentOff = players.filter((p) => p.club_id !== clubId && n(p.red_cards) > 0);
 
   const fields = [];
-  if (scorers.length) fields.push({ name: '⚽ Goals', value: scorers.join('\n'), inline: true });
-  if (assisters.length) fields.push({ name: '👟 Assists', value: assisters.join('\n'), inline: true });
-  fields.push({
+  if (scorers.length && !match.forfeit) fields.push({ name: '⚽ Goals', value: scorers.join('\n'), inline: true });
+  if (assisters.length && !match.forfeit) fields.push({ name: '👟 Assists', value: assisters.join('\n'), inline: true });
+  if (!match.forfeit) fields.push({
     name: '🏅 MOTM',
     value: motm ? `${nameOf(motm)} (${fmtRating(motm.rating)})` : 'Went to the opposition',
     inline: true,
@@ -47,7 +47,7 @@ export function buildMatchReport({ match, clubs, players, history }, clubId) {
 
   const embed = {
     title,
-    description: summaryText(buildSummary({ match, clubs, players }, clubId, history)),
+    description: summaryText(summary),
     color: COLORS[result],
     fields,
     footer: {

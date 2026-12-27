@@ -1,5 +1,6 @@
 import { fetchMemberStats } from './api.js';
 import { toNum } from './parse.js';
+import { displayName } from './players.js';
 import { esc, POS, fmtDateTime } from './format.js';
 
 export const SEASON_CACHE_MS = 15 * 60 * 1000;
@@ -48,7 +49,7 @@ const pctText = (value) => (value == null ? '–' : `${value}%`);
 export function seasonEmbed({ members, fetchedAt, stale }) {
   const sorted = [...members].sort((a, b) => b.games - a.games || (b.avgRating ?? 0) - (a.avgRating ?? 0));
   const lines = sorted.map((m) => [
-    `**${esc(m.name)}** · ${POS[m.position] ?? m.position ?? '?'} · ${m.games} game${m.games === 1 ? '' : 's'} · \`${m.avgRating?.toFixed(1) ?? '–'}\` avg`,
+    `**${esc(displayName(m.name))}** · ${POS[m.position] ?? m.position ?? '?'} · ${m.games} game${m.games === 1 ? '' : 's'} · \`${m.avgRating?.toFixed(1) ?? '–'}\` avg`,
     `${m.goals}G ${m.assists}A · ${m.motm} 🏅 · win ${pctText(m.winRate)} · pass ${pctText(m.passSuccess)} · tackle ${pctText(m.tackleSuccess)}${m.redCards ? ` · ${m.redCards} 🟥` : ''}`,
   ].join('\n'));
   return {

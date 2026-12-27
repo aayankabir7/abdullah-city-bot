@@ -6,6 +6,7 @@ import {
 } from './queries.js';
 import { buildMatchReport } from './report.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
+import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
 import { createCooldown } from './runner.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
@@ -33,7 +34,7 @@ export const COMMANDS = [
     options: [{
       type: ApplicationCommandOptionType.String,
       name: 'player',
-      description: 'Gamertag',
+      description: 'Name or gamertag',
       required: true,
       autocomplete: true,
     }],
@@ -92,7 +93,7 @@ export function matchesPageMessage({ rows, total, page, pages }) {
   return message;
 }
 
-export function formEmbed({ playerName, matches }) {
+export function formEmbed({ playerName: tag, matches }) {
   const lines = matches.map((m) => {
     const r = resultOf(m);
     const extras = [m.goals && `${m.goals}G`, m.assists && `${m.assists}A`, m.mom && '🏅', m.red_cards && '🟥']
@@ -100,7 +101,7 @@ export function formEmbed({ playerName, matches }) {
     return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
   });
   return {
-    title: `Form: ${esc(playerName)} (last ${matches.length})`,
+    title: `Form: ${esc(playerName(tag))} (last ${matches.length})`,
     description: `${matches.map(resultOf).join(' ')}\n\n${lines.join('\n')}`,
     color: 0x3498db,
     fields: [
@@ -115,7 +116,7 @@ export function formEmbed({ playerName, matches }) {
 export function leaderboardEmbed(rows, { count, since }) {
   const medals = ['🥇', '🥈', '🥉'];
   const line = (r, prefix) =>
-    `${prefix} **${esc(r.player_name)}** · \`${r.avg_rating.toFixed(2)}\` avg · ${r.apps} app${r.apps === 1 ? '' : 's'} · ${r.goals}G ${r.assists}A · ${r.motm} 🏅`;
+    `${prefix} **${esc(playerName(r.player_name))}** · \`${r.avg_rating.toFixed(2)}\` avg · ${r.apps} app${r.apps === 1 ? '' : 's'} · ${r.goals}G ${r.assists}A · ${r.motm} 🏅`;
   const ranked = rows.filter((r) => r.apps >= LEADERBOARD_MIN_APPS);
   const unranked = rows.filter((r) => r.apps < LEADERBOARD_MIN_APPS);
 
@@ -147,14 +148,22 @@ export function updateMessage({ saved, posted = 0, errors = [] }) {
 
 const matchReply = (db, id) => ({ ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID), allowedMentions: NO_PINGS });
 
+// Players matching what's typed, by display name or gamertag. The value is the gamertag.
+function playerChoices(db, typed) {
+  const start = typed.trim().toLowerCase();
+  return playerNames(db, CLUB_ID, '', -1)
+    .filter((tag) => [tag, playerName(tag)].some((name) => name.toLowerCase().startsWith(start)))
+    .slice(0, 25)
+    .map((tag) => ({ name: playerName(tag) === tag ? tag : `${playerName(tag)} (${tag})`, value: tag }));
+}
+
 async function handleAutocomplete(interaction, db) {
   const typed = interaction.options.getFocused();
   if (interaction.commandName === 'match') {
     const choices = searchMatches(db, CLUB_ID, typed).map((m) => ({ name: matchChoiceName(m), value: m.match_id }));
     return interaction.respond(choices);
   }
-  const names = playerNames(db, CLUB_ID, typed);
-  return interaction.respond(names.map((name) => ({ name, value: name })));
+  return interaction.respond(playerChoices(db, typed));
 }
 
 async function handleButton(interaction, db) {
@@ -201,7 +210,7 @@ export async function handleInteraction(interaction, db, {
       return interaction.reply({ ...matchesPageMessage(matchPage(db, CLUB_ID, 0, MATCHES_PER_PAGE)), allowedMentions: NO_PINGS });
     }
     case 'form': {
-      const name = interaction.options.getString('player', true);
+      const name = gamertagOf(interaction.options.getString('player', true));
       const form = playerForm(db, CLUB_ID, name);
       if (!form?.matches.length) {
         return interaction.reply({ content: `No played matches found for ${esc(name)}.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });

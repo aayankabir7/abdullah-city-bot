@@ -44,8 +44,8 @@ test('the recap has record, goals, best average rating without forfeits, and top
   assert.equal(f('Record'), '1W 1D 1L');
   assert.equal(f('Goals'), '9 for, 8 against'); // 1–1, 8–3, 0–4
   // Ratings only from the draw and the 8–3 (forfeit left out); itzUzy had 8.5 and 10.0.
-  assert.equal(f('Best avg rating'), 'itzUzy · 9.3 over 2 matches');
-  assert.equal(f('Top scorer'), '2punchz · 4 goals');
+  assert.equal(f('Best avg rating'), 'U. Tickletop · 9.3 over 2 matches');
+  assert.equal(f('Top scorer'), 'AK7 · 4 goals');
   assert.equal(embed.footer.text, 'Ratings leave out 1 forfeit');
   assert.ok(embed.description.startsWith('Jan 15, 1:10 AM to Jan 15, 2:00 AM CST'), embed.description);
   store.close();
