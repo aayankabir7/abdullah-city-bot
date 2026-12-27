@@ -4,7 +4,7 @@
 // EA's stats cover human players only and don't say who created a chance,
 // received a pass or when anything happened. So teams are only compared when
 // they had about the same number of humans, and guesses are worded as guesses.
-import { esc, n, pct, fmtRating, resultOf, POS } from './format.js';
+import { esc, n, pct, fmtRating, resultOf, fmtDate, fromEpoch, POS } from './format.js';
 import { displayName } from './players.js';
 import { createPhrasebook } from './phrases.js';
 
@@ -75,17 +75,23 @@ export function createHistory(clubId) {
 
 // Replays matches oldest first (each { match, clubs, players } with both clubs'
 // players) and returns the summary of matchId, or of every match as a Map. The
-// replay supplies players' averages and which wordings recent reports used.
+// replay supplies players' averages, earlier meetings with the same club and
+// which wordings recent reports used.
 export function replaySummaries(orderedMatches, clubId, matchId = null) {
   const history = createHistory(clubId);
   const phrasebook = createPhrasebook();
   const summaries = new Map();
+  const meetings = new Map(); // opponent club ID -> earlier matches, oldest first
   for (const details of orderedMatches) {
-    const summary = buildSummary(details, clubId, { history, phrasebook });
+    const us = details.clubs.find((c) => c.club_id === clubId);
+    const opponentId = details.clubs.find((c) => c.club_id !== clubId)?.club_id;
+    const earlier = meetings.get(opponentId) ?? [];
+    const summary = buildSummary(details, clubId, { history, phrasebook, earlier });
     if (details.match.match_id === matchId) return summary;
     summaries.set(details.match.match_id, summary);
     phrasebook.endReport();
     history.add(details);
+    meetings.set(opponentId, [...earlier, { us, timestamp: details.match.timestamp }]);
   }
   return matchId === null ? summaries : null;
 }
@@ -300,9 +306,20 @@ function playerText(p, f, history, say) {
   return points.slice(0, MAX_POINTS).join('; ');
 }
 
+// One line on earlier meetings with this club.
+function metBeforeNote(earlier, say) {
+  const count = (result) => earlier.filter((m) => resultOf(m.us) === result).length;
+  const { us, timestamp } = earlier.at(-1);
+  return say('metBefore', {
+    times: earlier.length === 1 ? 'once' : earlier.length === 2 ? 'twice' : `${earlier.length} times`,
+    record: `${count('W')}W ${count('D')}D ${count('L')}L`,
+    last: `${{ W: 'won', D: 'drew', L: 'lost' }[resultOf(us)]} ${n(us.goals)}–${n(us.goals_against)} on ${fmtDate(fromEpoch(timestamp))}`,
+  });
+}
+
 // Returns { story, players, notes, used }: the story, one line per player who
 // played (best rating first), footnotes, and which wordings were used.
-export function buildSummary(details, clubId, { history = createHistory(clubId), phrasebook = createPhrasebook() } = {}) {
+export function buildSummary(details, clubId, { history = createHistory(clubId), phrasebook = createPhrasebook(), earlier = [] } = {}) {
   const f = teamFacts(details, clubId);
   const { say } = phrasebook;
 
@@ -322,6 +339,7 @@ export function buildSummary(details, clubId, { history = createHistory(clubId),
     const goals = missing === f.goalsFor ? (missing === 1 ? 'our goal' : `all ${missing} of our goals`) : `${inWords(missing)} of our goals`;
     notes.push(say('uncredited', { goals, Goals: capital(goals) }));
   }
+  if (earlier.length) notes.push(metBeforeNote(earlier, say));
   return { story, players, notes, used: phrasebook.used() };
 }
 

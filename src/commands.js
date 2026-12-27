@@ -6,6 +6,7 @@ import {
   LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
+import { opponentRecord, opponentEmbed } from './opponent.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
@@ -48,6 +49,11 @@ export const COMMANDS = [
         ],
       },
     ],
+  },
+  {
+    name: 'opponent',
+    description: 'Our record against a club',
+    options: [{ ...OPPONENT_OPTION, name: 'club', description: 'A club we have faced', required: true }],
   },
   {
     name: 'form',
@@ -239,7 +245,7 @@ function clubChoices(db, typed) {
 
 async function handleAutocomplete(interaction, db) {
   const typed = interaction.options.getFocused();
-  if (interaction.commandName === 'match' || interaction.commandName === 'matches') return interaction.respond(clubChoices(db, typed));
+  if (['match', 'matches', 'opponent'].includes(interaction.commandName)) return interaction.respond(clubChoices(db, typed));
   return interaction.respond(playerChoices(db, typed));
 }
 
@@ -304,6 +310,13 @@ export async function handleInteraction(interaction, db, {
       return interaction.editReply(historyMessage(db, 0, {
         result: interaction.options.getString('result'), opponent: club?.clubId ?? null, type: interaction.options.getString('type'),
       }));
+    }
+    case 'opponent': {
+      const typed = interaction.options.getString('club', true);
+      const club = findOpponent(db, CLUB_ID, typed);
+      if (!club) return privately(interaction, `We have no saved match against "${esc(typed)}". Pick a club from the list.`);
+      await interaction.deferReply();
+      return interaction.editReply({ embeds: [opponentEmbed(club.name, opponentRecord(db, CLUB_ID, club.clubId))], allowedMentions: NO_PINGS });
     }
     case 'form': {
       const name = gamertagOf(interaction.options.getString('player', true));

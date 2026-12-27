@@ -32,6 +32,20 @@ export function manyMatches(copies) {
   return out;
 }
 
+// A made-up meeting based on a real one, for repeat opponents. In-memory use only.
+export function rematch(id, matchId, { daysLater = 0, us, them, name } = {}) {
+  const raw = structuredClone(fixture.find((m) => m.matchId === id));
+  const ours = raw.clubs[CLUB];
+  const [, theirs] = Object.entries(raw.clubs).find(([key]) => key !== CLUB);
+  if (name) theirs.details.name = name;
+  if (us !== undefined) {
+    const flags = (gf, ga) => ({ goals: String(gf), goalsAgainst: String(ga), wins: String(+(gf > ga)), losses: String(+(gf < ga)), ties: String(+(gf === ga)) });
+    Object.assign(ours, flags(us, them));
+    Object.assign(theirs, flags(them, us));
+  }
+  return { ...raw, matchId, timestamp: raw.timestamp + daysLater * 86400 };
+}
+
 export const report = (store, id) => buildMatchReport(getMatch(store.db, id, CLUB), CLUB);
 export const embedText = (payload) => JSON.stringify(payload);
 export const field = (payload, prefix) => payload.embeds[0].fields.find((f) => f.name.includes(prefix));

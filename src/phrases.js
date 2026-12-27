@@ -134,6 +134,12 @@ export const PHRASES = {
     (d) => `EA doesn't credit ${d.goals} to any player.`, (d) => `${d.Goals} has no scorer in EA's data.`,
     (d) => `EA lists no scorer for ${d.goals}.`, (d) => `No player is credited with ${d.goals} by EA.`,
   ],
+  metBefore: [
+    (d) => `We've faced them ${d.times} before: ${d.record}. Last time: ${d.last}.`,
+    (d) => `Our earlier record against them is ${d.record}. We ${d.last} most recently.`,
+    (d) => `Not our first meeting: ${d.record} before this. Last time we ${d.last}.`,
+    (d) => `Before this we were ${d.record} against them, and we ${d.last} last time.`,
+  ],
   forfeit: [
     (d) => `🏳️ Forfeit win for ${d.won}: ${d.quit} didn't finish the match.`, (d) => `🏳️ ${d.quit} quit early, so ${d.won} win by forfeit.`,
     (d) => `🏳️ ${d.won} win by forfeit after ${d.quit} left the match.`, (d) => `🏳️ Cut short: ${d.quit} forfeited to ${d.won}.`,
