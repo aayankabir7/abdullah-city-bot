@@ -4,6 +4,7 @@ import { MessageFlags } from 'discord.js';
 import { loadImage, createCanvas } from '@napi-rs/canvas';
 import { handleInteraction } from '../src/commands.js';
 import { ratingSeries, regulars, assignStyles, drawRatings, ratingGraph, STYLES, TEAM } from '../src/graph.js';
+import { RED } from '../src/colors.js';
 import { playerId } from '../src/queries.js';
 import { CLUB, FORFEIT_LOSS, loadDb, manyMatches, fakeInteraction } from './helpers.js';
 
@@ -57,7 +58,13 @@ test('every player has a distinct look that does not depend on who else is shown
   const s = (gamertag) => ({ playerId: gamertag, gamertag });
   const full = assignStyles([s('itzUzy'), s('2punchz'), s('New1'), s('New2')]);
   assert.equal(new Set(full.values()).size, 4);
-  assert.equal(assignStyles([s('2punchz')]).get('2punchz'), full.get('2punchz'));
+  assert.equal(assignStyles([s('2punchz'), s('Ahu15')]).get('2punchz'), full.get('2punchz'));
+});
+
+test('a player on their own is always red, never orange', () => {
+  for (const gamertag of ['2punchz', 'Ahu15', 'New1']) {
+    assert.equal(assignStyles([{ playerId: 'x', gamertag }]).get('x').color, RED);
+  }
 });
 
 test('a graph is a PNG on navy, for one match, many matches or long names', async () => {

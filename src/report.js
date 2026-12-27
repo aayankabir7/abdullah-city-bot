@@ -1,8 +1,9 @@
+import { EMBED } from './colors.js';
 import { esc, n, fmtRating, resultOf, fmtDateTime, fromEpoch } from './format.js';
 import { summaryText } from './summary.js';
 import { displayName } from './players.js';
 
-const COLORS = { W: 0x2ecc71, L: 0xe74c3c, D: 0x95a5a6 };
+const COLORS = { W: EMBED.win, L: EMBED.loss, D: EMBED.draw };
 const RESULT_LABEL = { W: '✅ Win', L: '❌ Loss', D: '➖ Draw' };
 const MATCH_TYPE_LABEL = { leagueMatch: 'League', playoffMatch: 'Playoff', friendlyMatch: 'Friendly' };
 

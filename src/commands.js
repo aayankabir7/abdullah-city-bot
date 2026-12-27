@@ -1,4 +1,5 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
+import { EMBED } from './colors.js';
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
   getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, neighbours, opponentClubs,
@@ -143,7 +144,7 @@ export function matchesPageMessage({ rows, total, page, pages }, { filters = {},
   const embed = {
     title: `🗂️ Match history${active.length ? ` · ${active.join(' · ')}` : ''}`,
     description: lines.join('\n') || 'No saved matches fit those filters.',
-    color: 0x3498db,
+    color: EMBED.matches,
     footer: {
       text: [
         `Page ${page + 1} of ${pages}`,
@@ -195,7 +196,7 @@ export function formEmbed({ playerName: tag, matches }) {
   return {
     title: `Form: ${esc(playerName(tag))} (last ${matches.length})`,
     description: `${matches.map(resultOf).join(' ')}\n\n${lines.join('\n')}`,
-    color: 0x3498db,
+    color: EMBED.matches,
     fields: [
       { name: 'Avg rating', value: avg(matches, 'rating').toFixed(2), inline: true },
       { name: 'Goals', value: String(matches.reduce((s, m) => s + (m.goals ?? 0), 0)), inline: true },
@@ -220,7 +221,7 @@ export function leaderboardEmbed(rows, { count, since }) {
   return {
     title: '🏆 Leaderboard (average rating)',
     description: lines.join('\n'),
-    color: 0xf1c40f,
+    color: EMBED.leaderboard,
     footer: { text: `Based on ${count} match${count === 1 ? '' : 'es'} saved since ${fmtDate(since)}` },
   };
 }

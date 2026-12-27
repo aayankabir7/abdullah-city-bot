@@ -2,7 +2,8 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { esc, fmtDate, POS } from './format.js';
 import { displayName, positionOverride, shirtNumber } from './players.js';
-import { NAVY, RED, WHITE, ORANGE, MUTED, LINE, FONT, drawFitted } from './draw.js';
+import { NAVY, RED, WHITE, MUTED, LINE, PANEL } from './colors.js';
+import { FONT, drawFitted } from './draw.js';
 
 export const FLOOR = 60;
 export const CEILING = 99;
@@ -97,23 +98,16 @@ export function drawCard(card, updated) {
   ctx.fillStyle = NAVY;
   ctx.fillRect(0, 0, W, H);
 
-  // Diagonal stripes behind the shirt, fading out above the name.
+  // A diagonal stripe behind the shirt, fading out above the name.
   ctx.save();
+  ctx.fillStyle = PANEL;
   ctx.beginPath();
-  ctx.rect(0, 0, W, 505);
-  ctx.clip();
-  const stripe = (x, width, color) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x + 200, 0);
-    ctx.lineTo(x + 200 + width, 0);
-    ctx.lineTo(x + width, 505);
-    ctx.lineTo(x, 505);
-    ctx.closePath();
-    ctx.fill();
-  };
-  stripe(335, 190, '#14284F');
-  stripe(545, 16, ORANGE);
+  ctx.moveTo(535, 0);
+  ctx.lineTo(725, 0);
+  ctx.lineTo(525, 505);
+  ctx.lineTo(335, 505);
+  ctx.closePath();
+  ctx.fill();
   const fade = ctx.createLinearGradient(0, 330, 0, 465);
   fade.addColorStop(0, `${NAVY}00`);
   fade.addColorStop(1, NAVY);
@@ -136,7 +130,7 @@ export function drawCard(card, updated) {
   ctx.fillStyle = MUTED;
   ctx.font = `600 28px ${FONT}`;
   ctx.fillText('OVERALL', 175, 318);
-  ctx.fillStyle = ORANGE;
+  ctx.fillStyle = WHITE;
   ctx.fillRect(105, 345, 140, 66);
   ctx.fillStyle = NAVY;
   ctx.font = `800 44px ${FONT}`;
@@ -159,10 +153,10 @@ export function drawCard(card, updated) {
   // Name.
   ctx.fillStyle = WHITE;
   drawFitted(ctx, card.name, W / 2, 550, { width: W - 90, max: 84, min: 44, weight: 800 });
-  ctx.fillStyle = ORANGE;
+  ctx.fillStyle = RED;
   ctx.fillRect(W / 2 - 60, 580, 120, 6);
 
-  // Six stats in two columns, each with a bar from 60 to 99.
+  // Six stats in two columns, each with a bar from 0 to 99.
   card.stats.forEach((stat, i) => {
     const x = i % 2 ? 400 : 55;
     const y = 656 + Math.floor(i / 2) * 100;
@@ -178,7 +172,7 @@ export function drawCard(card, updated) {
     ctx.fillRect(x, y + 20, width, 8);
     if (stat.value != null) {
       ctx.fillStyle = RED;
-      ctx.fillRect(x, y + 20, Math.max(8, (width * (stat.value - FLOOR)) / (CEILING - FLOOR)), 8);
+      ctx.fillRect(x, y + 20, (width * stat.value) / CEILING, 8);
     }
   });
 
@@ -186,7 +180,7 @@ export function drawCard(card, updated) {
   const games = `${card.games} GAME${card.games === 1 ? '' : 'S'} PLAYED`;
   ctx.textAlign = 'center';
   if (card.provisional) {
-    ctx.fillStyle = ORANGE;
+    ctx.fillStyle = WHITE;
     ctx.fillRect(55, 930, 295, 60);
     ctx.fillStyle = NAVY;
     ctx.font = `800 34px ${FONT}`;

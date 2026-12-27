@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MessageFlags } from 'discord.js';
-import { loadImage } from '@napi-rs/canvas';
+import { loadImage, createCanvas } from '@napi-rs/canvas';
 import { openDb } from '../src/db.js';
 import { ensureDailyBackup } from '../src/backup.js';
 import { buildCard, drawCard, MIXES, RANGES } from '../src/card.js';
+import { NAVY, RED, WHITE, ORANGE, LINE } from '../src/colors.js';
 import { createRoster } from '../src/players.js';
 import { createSeasonCache, parseMemberStats, saveSeason, savedSeason } from '../src/season.js';
 import { handleInteraction } from '../src/commands.js';
@@ -90,6 +91,35 @@ test('cards draw as portrait PNGs, including long names and missing numbers', as
   for (const card of [base, { ...base, name: 'W'.repeat(60), number: 1234, overall: 99 }, { ...base, number: null, provisional: true, games: 1 }]) {
     const image = await loadImage(drawCard(card, new Date()));
     assert.ok(image.height > image.width);
+  }
+});
+
+test('the card uses the club red with no orange, and bars fill from 0 to 99', async () => {
+  const card = buildCard(member('2punchz'));
+  const image = await loadImage(drawCard({ ...card, provisional: true }, new Date()));
+  const ctx = createCanvas(image.width, image.height).getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const at = (x, y) => `#${[...ctx.getImageData(x, y, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  assert.equal(at(3, 500), RED, 'border');
+  assert.equal(at(525, 390), RED, 'shirt');
+  assert.equal(at(375, 583), RED, 'line under the name');
+  assert.equal(at(110, 350), WHITE, 'position badge');
+  assert.equal(at(60, 935), WHITE, 'provisional badge');
+  assert.equal(at(30, 500), NAVY);
+  // Tackles is the last stat: 68 of 99 fills 203 of the bar's 295 pixels.
+  assert.equal(stat(card, 'TAC'), 68);
+  assert.equal(at(400 + 200, 880), RED);
+  assert.equal(at(400 + 206, 880), LINE);
+
+  const { data } = ctx.getImageData(0, 0, image.width, image.height);
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(ORANGE.slice(i, i + 2), 16));
+  for (let i = 0; i < data.length; i += 4) assert.ok(!(data[i] === r && data[i + 1] === g && data[i + 2] === b), 'no orange');
+});
+
+test('colors are only defined in colors.js', () => {
+  const src = new URL('../src/', import.meta.url);
+  for (const file of readdirSync(src).filter((f) => f !== 'colors.js')) {
+    assert.doesNotMatch(readFileSync(new URL(file, src), 'utf8'), /#[0-9a-f]{6}\b|0x[0-9a-f]{6}\b/i, file);
   }
 });
 

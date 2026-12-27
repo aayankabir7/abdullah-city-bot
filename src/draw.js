@@ -1,10 +1,4 @@
-// Shared look and helpers for the images the bot draws.
-export const NAVY = '#0B1B3A';
-export const RED = '#FF4D5E';
-export const WHITE = '#FFFFFF';
-export const ORANGE = '#FF9F1C';
-export const MUTED = '#A9B7D4';
-export const LINE = '#24365C';
+// Helpers for the images the bot draws. Colors are in colors.js.
 export const FONT = '"Segoe UI", Arial, sans-serif';
 
 // Shortens text with an ellipsis until it fits.

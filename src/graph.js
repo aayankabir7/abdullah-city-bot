@@ -1,6 +1,7 @@
 // Rating graphs as PNGs, drawn from saved matches only.
 import { createCanvas } from '@napi-rs/canvas';
-import { NAVY, RED, WHITE, ORANGE, MUTED, LINE as GRID, FONT, fit } from './draw.js';
+import { NAVY, RED, WHITE as INK, MUTED, LINE as GRID, GRAPH_LINES } from './colors.js';
+import { FONT, fit } from './draw.js';
 import { displayName, rosterIndex } from './players.js';
 import { fmtDay, fromEpoch } from './format.js';
 import { fullTime, leftEarly } from './summary.js';
@@ -13,13 +14,11 @@ export const REGULAR_SHARE = 0.5;
 
 const W = 1200;
 const H = 675;
-const INK = WHITE;
-const COLORS = [RED, WHITE, ORANGE];
 const DASHES = [[], [14, 9], [2, 8]];
 const SHAPES = ['circle', 'square', 'triangle'];
 
 // Nine distinct looks: three colors, each with three line styles and markers.
-export const STYLES = DASHES.flatMap((dash, d) => COLORS.map((color, c) => ({ color, dash, shape: SHAPES[(c + d) % 3] })));
+export const STYLES = DASHES.flatMap((dash, d) => GRAPH_LINES.map(({ color, width }, c) => ({ color, width, dash, shape: SHAPES[(c + d) % 3] })));
 
 // Points for the most recent matches (all if range is null), oldest to newest.
 // Each point is null where the player didn't play. partial marks forfeits and
@@ -56,9 +55,10 @@ export function regulars({ dates, series }) {
     .slice(0, STYLES.length);
 }
 
-// Each player keeps the look of their place in config/players.json, so a
-// graph with different people in it never repaints anyone.
+// On the team graph each player keeps the look of their place in
+// config/players.json, whoever else is shown. A player on their own is red.
 export function assignStyles(series) {
+  if (series.length === 1) return new Map([[series[0].playerId, STYLES[0]]]);
   const taken = new Set();
   const styles = new Map();
   for (const s of series) {
@@ -73,7 +73,7 @@ export function assignStyles(series) {
   return styles;
 }
 
-function drawMarker(ctx, x, y, { color, shape }, hollow, r = 6) {
+function drawMarker(ctx, x, y, { color, width, shape }, hollow, r = 6) {
   const path = (size) => {
     ctx.beginPath();
     if (shape === 'circle') ctx.arc(x, y, size, 0, Math.PI * 2);
@@ -90,7 +90,7 @@ function drawMarker(ctx, x, y, { color, shape }, hollow, r = 6) {
   ctx.fillStyle = NAVY;
   ctx.fill();
   path(hollow ? r - 1 : r);
-  if (hollow) { ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }
+  if (hollow) { ctx.strokeStyle = color; ctx.lineWidth = width > 3 ? 3 : 2; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); }
 }
 
 // Draws the graph. Returns a PNG buffer.
@@ -106,7 +106,7 @@ export function drawRatings({ title, subtitle, dates, series }) {
 
   ctx.fillStyle = NAVY;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = COLORS[0];
+  ctx.fillStyle = RED;
   ctx.fillRect(0, 0, W, 6);
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = INK;
@@ -157,7 +157,7 @@ export function drawRatings({ title, subtitle, dates, series }) {
   for (const s of series) {
     const style = styles.get(s.playerId);
     ctx.strokeStyle = style.color;
-    ctx.lineWidth = legend ? 2.5 : 3;
+    ctx.lineWidth = style.width;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.setLineDash(style.dash);
@@ -180,7 +180,7 @@ export function drawRatings({ title, subtitle, dates, series }) {
       const ly = top + 14 + k * 46;
       const style = styles.get(s.playerId);
       ctx.strokeStyle = style.color;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = style.width;
       ctx.setLineDash(style.dash);
       ctx.beginPath();
       ctx.moveTo(lx, ly);

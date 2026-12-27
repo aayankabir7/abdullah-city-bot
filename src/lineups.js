@@ -1,4 +1,5 @@
 // How we do with each exact group of players, and with each pair.
+import { EMBED } from './colors.js';
 import { esc, resultOf } from './format.js';
 import { displayName } from './players.js';
 import { allMatches } from './queries.js';
@@ -80,8 +81,8 @@ export function lineupsMessage(stats, { forfeits = false } = {}) {
   // Two embeds, because groups and pairs together could pass the size limit of one.
   return {
     embeds: [
-      { title: '👥 Lineups', description: section(stats.groups, MAX_GROUPS, 'group'), color: 0x1abc9c },
-      { title: '🤝 Pairs', description: section(stats.pairs, MAX_PAIRS, 'pair'), color: 0x1abc9c, footer: { text: footer.join(' · ') } },
+      { title: '👥 Lineups', description: section(stats.groups, MAX_GROUPS, 'group'), color: EMBED.lineups },
+      { title: '🤝 Pairs', description: section(stats.pairs, MAX_PAIRS, 'pair'), color: EMBED.lineups, footer: { text: footer.join(' · ') } },
     ],
   };
 }

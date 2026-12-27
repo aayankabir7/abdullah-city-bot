@@ -1,4 +1,5 @@
 import { getMeta, setMeta } from './db.js';
+import { EMBED } from './colors.js';
 import { esc } from './format.js';
 import { displayName } from './players.js';
 
@@ -57,7 +58,7 @@ export function milestoneEmbed(announced) {
   return {
     title: announced.length === 1 ? '🎉 Milestone' : '🎉 Milestones',
     description: announced.map((a) => `**${esc(displayName(a.name))}** ${PHRASE[a.stat](a.level)} for the club!`).join('\n'),
-    color: 0xe67e22,
+    color: EMBED.milestone,
   };
 }
 

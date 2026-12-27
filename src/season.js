@@ -1,5 +1,6 @@
 import { fetchMemberStats } from './api.js';
 import { toNum } from './parse.js';
+import { EMBED } from './colors.js';
 import { displayName } from './players.js';
 import { esc, POS, fmtDateTime } from './format.js';
 
@@ -98,7 +99,7 @@ export function seasonEmbed({ members, fetchedAt, stale }) {
   return {
     title: '📅 Season stats',
     description: lines.join('\n\n') || 'No members found.',
-    color: 0x9b59b6,
+    color: EMBED.season,
     footer: {
       text: stale
         ? `EA isn't responding, so these are the stats from ${fmtDateTime(new Date(fetchedAt))}`

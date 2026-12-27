@@ -1,4 +1,5 @@
 import { ButtonStyle, ComponentType } from 'discord.js';
+import { EMBED } from './colors.js';
 import { esc, fmtDay, fromEpoch } from './format.js';
 
 export const STATUSES = {
@@ -59,7 +60,7 @@ export function tonightMessage({ poll, responses }) {
     embeds: [{
       title: poll.time_label ? `🎮 Tonight at ${poll.time_label}` : "🎮 Who's on tonight?",
       description: 'Tap a button to let everyone know. Tap another to change your answer.',
-      color: 0x5865f2,
+      color: EMBED.tonight,
       fields,
       footer: { text: `Started by ${poll.created_by} · ${fmtDay(fromEpoch(poll.created_at))}` },
     }],

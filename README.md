@@ -50,6 +50,10 @@ After updating the code, run `npm run service:remove`, `npm install`, then `npm 
 
 `position` is optional. It overrides EA's season position on `/card` and can be `GK`, `DEF`, `MID` or `FWD`. Anyone not listed is shown by gamertag.
 
+## Colors
+
+Every color is in `src/colors.js`: the club colors for the card and graphs, and the edge colors of Discord messages.
+
 ## Match summaries
 
 Summaries come from fixed rules in `src/summary.js`, with the wordings in `src/phrases.js`. They're rebuilt from saved matches each time, so a rule change applies to old matches too.

@@ -1,3 +1,4 @@
+import { EMBED } from './colors.js';
 import { esc, resultOf, fmtDate, fmtDayTime, fromEpoch } from './format.js';
 import { displayName } from './players.js';
 import { matchPage } from './queries.js';
@@ -43,7 +44,7 @@ export function opponentEmbed(name, { meetings, record, goalsFor, goalsAgainst, 
   return {
     title: `🆚 ${esc(name)}`,
     description: lines.join('\n'),
-    color: 0xe67e22,
+    color: EMBED.opponent,
     fields: [
       { name: 'Record', value: `${record.W}W ${record.D}D ${record.L}L in ${plural(meetings.length, 'match', 'matches')}`, inline: true },
       { name: 'Goals', value: `${goalsFor} for, ${goalsAgainst} against`, inline: true },
