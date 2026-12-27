@@ -165,16 +165,7 @@ test('a failed Discord send is retried on the next check', async () => {
 // --- slash commands ---
 
 test('slash commands are registered', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['lastmatch', 'match', 'matches', 'form', 'leaderboard', 'season', 'update', 'tonight']);
-});
-
-test('/lastmatch posts the newest match report', async () => {
-  const store = loadDb();
-  const i = fakeInteraction({ command: 'lastmatch' });
-  await handleInteraction(i, store.db);
-  const newest = [...fixture].sort((a, b) => b.timestamp - a.timestamp)[0].matchId;
-  assert.ok(i.replies[0].embeds[0].footer.text.endsWith(newest));
-  store.close();
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'form', 'leaderboard', 'season', 'update', 'tonight']);
 });
 
 test('/form skips matches the player did not play and ignores case', async () => {

@@ -56,25 +56,28 @@ export function fakeChannel({ failOn = new Set(), failAll = false } = {}) {
 }
 
 export function fakeInteraction({
-  command, options = {}, autocomplete = false, focused = '', button = null, user = { id: 'u1', name: 'Tester' },
+  command, options = {}, autocomplete = false, focused = '', button = null, select = null, user = { id: 'u1', name: 'Tester' },
 }) {
   const replies = [];
   return {
     replies,
     id: `i${Math.random().toString().slice(2, 10)}`,
     commandName: command,
-    customId: button,
+    customId: button ?? select?.id,
+    values: select?.values,
     user: { id: user.id, username: user.name, displayName: user.name },
     member: { displayName: user.name },
     isAutocomplete: () => autocomplete,
     isButton: () => button !== null,
-    isChatInputCommand: () => !autocomplete && button === null,
+    isStringSelectMenu: () => select !== null,
+    isChatInputCommand: () => !autocomplete && button === null && select === null,
     options: { getString: (key) => options[key] ?? null, getFocused: () => focused },
     deferred: false,
     reply: async (payload) => replies.push(payload),
     respond: async (choices) => replies.push(choices),
     update: async (payload) => replies.push(payload),
-    async deferReply() { this.deferred = true; },
+    async deferReply(options) { this.deferred = true; this.deferOptions = options; },
+    async deferUpdate() { this.deferred = true; },
     editReply: async (payload) => replies.push(payload),
   };
 }

@@ -62,7 +62,7 @@ process.on('SIGINT', () => shutdown());
 process.on('SIGTERM', () => shutdown());
 
 client.on(Events.InteractionCreate, (interaction) => {
-  handleInteraction(interaction, store.db, services).catch((err) => console.error(`/${interaction.commandName} failed: ${err.message}`));
+  handleInteraction(interaction, store.db, services).catch((err) => console.error(`${interaction.commandName ? `/${interaction.commandName}` : interaction.customId} failed: ${err.message}`));
 });
 
 client.once(Events.ClientReady, async (ready) => {
