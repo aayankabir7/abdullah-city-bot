@@ -127,7 +127,7 @@ test('/match shows the same report layout as /lastmatch', async () => {
   const older = fakeInteraction({ command: 'match', options: { match: NORMAL_WIN } });
   await handleInteraction(older, store.db);
   assert.equal(older.replies[0].embeds[0].title, '✅ Win 8–3 vs El Nadaplete CF');
-  assert.ok(older.replies[0].embeds[0].fields.some((f) => f.name.includes('Review')));
+  assert.ok(older.replies[0].embeds[0].description.includes('(MID): '));
   store.close();
 });
 

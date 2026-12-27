@@ -1,8 +1,8 @@
 // Read-only queries used by the Discord report and slash commands.
-import { reviewContext } from './review.js';
+import { positionHistory } from './summary.js';
 
-// With clubId, also returns the review context (players' usual from earlier
-// matches and the previous match's flag), see reviewContext.
+// With clubId, also returns our players' averages per position from earlier
+// matches, see positionHistory.
 export function getMatch(db, matchId, clubId) {
   const match = db.prepare('SELECT * FROM matches WHERE match_id = ?').get(matchId);
   if (!match) return null;
@@ -10,17 +10,17 @@ export function getMatch(db, matchId, clubId) {
     match,
     clubs: db.prepare('SELECT * FROM match_clubs WHERE match_id = ?').all(matchId),
     players: db.prepare('SELECT * FROM player_stats WHERE match_id = ?').all(matchId),
-    context: clubId ? reviewContext(matchesForReview(db, clubId), clubId, matchId) : undefined,
+    history: clubId ? positionHistory(allMatches(db), clubId, matchId) : undefined,
   };
 }
 
-// Every match oldest first, with both clubs and our players, for replaying reviews.
-export function matchesForReview(db, clubId) {
+// Every match oldest first, with both clubs and all players.
+export function allMatches(db) {
   const order = 'ORDER BY m.timestamp, m.match_id';
   const matches = db.prepare(`SELECT m.match_id, m.timestamp, m.forfeit FROM matches m ${order}`).all();
   const byId = new Map(matches.map((match) => [match.match_id, { match, clubs: [], players: [] }]));
   for (const c of db.prepare('SELECT * FROM match_clubs').all()) byId.get(c.match_id)?.clubs.push(c);
-  for (const p of db.prepare('SELECT * FROM player_stats WHERE club_id = ?').all(clubId)) byId.get(p.match_id)?.players.push(p);
+  for (const p of db.prepare('SELECT * FROM player_stats').all()) byId.get(p.match_id)?.players.push(p);
   return [...byId.values()];
 }
 
