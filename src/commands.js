@@ -8,6 +8,7 @@ import {
 import { buildMatchReport } from './report.js';
 import { opponentRecord, opponentEmbed } from './opponent.js';
 import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
+import { lineupStats, lineupsMessage } from './lineups.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
@@ -80,6 +81,11 @@ export const COMMANDS = [
         choices: [{ name: `Last ${DEFAULT_RANGE}`, value: 'recent' }, { name: 'All', value: 'all' }],
       },
     ],
+  },
+  {
+    name: 'lineups',
+    description: 'Our record with each group and pair of players',
+    options: [{ type: ApplicationCommandOptionType.Boolean, name: 'forfeits', description: 'Include forfeits (left out by default)', required: false }],
   },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
@@ -353,6 +359,15 @@ export async function handleInteraction(interaction, db, {
       const { png, text, message } = ratingGraph(db, CLUB_ID, who, interaction.options.getString('range') === 'all' ? null : DEFAULT_RANGE);
       if (message) return interaction.editReply({ content: message });
       return interaction.editReply({ files: [{ attachment: png, name: 'ratings.png', description: text }], allowedMentions: NO_PINGS });
+    }
+    case 'lineups': {
+      const forfeits = interaction.options.getBoolean('forfeits') ?? false;
+      const stats = lineupStats(db, CLUB_ID, { forfeits });
+      if (!stats.counted) {
+        return privately(interaction, stats.forfeitsLeftOut ? 'Only forfeits are saved so far. Set forfeits to true to include them.' : 'No matches saved yet.');
+      }
+      await interaction.deferReply();
+      return interaction.editReply({ ...lineupsMessage(stats, { forfeits }), allowedMentions: NO_PINGS });
     }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);

@@ -85,7 +85,7 @@ export function fakeInteraction({
     isButton: () => button !== null,
     isStringSelectMenu: () => select !== null,
     isChatInputCommand: () => !autocomplete && button === null && select === null,
-    options: { getString: (key) => options[key] ?? null, getFocused: () => focused },
+    options: { getString: (key) => options[key] ?? null, getBoolean: (key) => options[key] ?? null, getFocused: () => focused },
     deferred: false,
     reply: async (payload) => replies.push(payload),
     respond: async (choices) => replies.push(choices),
