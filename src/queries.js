@@ -110,6 +110,13 @@ export function playerNames(db, clubId, prefix = '', limit = 25) {
     .map((r) => r.player_name);
 }
 
+// The player ID behind a gamertag, or null.
+export function playerId(db, clubId, playerName) {
+  return db.prepare(`
+    SELECT p.player_id FROM player_stats p JOIN matches m USING (match_id)
+    WHERE p.club_id = ? AND p.player_name = ? COLLATE NOCASE ORDER BY m.timestamp DESC LIMIT 1`).get(clubId, playerName)?.player_id ?? null;
+}
+
 // A player's most recent matches where they actually played.
 export function playerForm(db, clubId, playerName, limit = 5) {
   const player = db.prepare(`

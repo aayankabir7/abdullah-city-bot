@@ -2,11 +2,12 @@ import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags 
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
   getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, neighbours, opponentClubs,
-  findOpponent,
+  findOpponent, playerId,
   LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
 import { opponentRecord, opponentEmbed } from './opponent.js';
+import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed } from './season.js';
@@ -65,6 +66,20 @@ export const COMMANDS = [
       required: true,
       autocomplete: true,
     }],
+  },
+  {
+    name: 'graph',
+    description: 'Line graph of match ratings for a player or the team',
+    options: [
+      { type: ApplicationCommandOptionType.String, name: 'who', description: 'A player, or team', required: true, autocomplete: true },
+      {
+        type: ApplicationCommandOptionType.String,
+        name: 'range',
+        description: `How far back (default: last ${DEFAULT_RANGE} matches)`,
+        required: false,
+        choices: [{ name: `Last ${DEFAULT_RANGE}`, value: 'recent' }, { name: 'All', value: 'all' }],
+      },
+    ],
   },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
@@ -246,6 +261,9 @@ function clubChoices(db, typed) {
 async function handleAutocomplete(interaction, db) {
   const typed = interaction.options.getFocused();
   if (['match', 'matches', 'opponent'].includes(interaction.commandName)) return interaction.respond(clubChoices(db, typed));
+  if (interaction.commandName === 'graph' && TEAM.startsWith(typed.trim().toLowerCase())) {
+    return interaction.respond([{ name: 'Team', value: TEAM }, ...playerChoices(db, typed)].slice(0, 25));
+  }
   return interaction.respond(playerChoices(db, typed));
 }
 
@@ -325,6 +343,16 @@ export async function handleInteraction(interaction, db, {
         return interaction.reply({ content: `No played matches found for ${esc(name)}.`, flags: MessageFlags.Ephemeral, allowedMentions: NO_PINGS });
       }
       return interaction.reply({ embeds: [formEmbed(form)], allowedMentions: NO_PINGS });
+    }
+    case 'graph': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      const typed = interaction.options.getString('who', true).trim();
+      const who = typed.toLowerCase() === TEAM ? TEAM : playerId(db, CLUB_ID, gamertagOf(typed));
+      if (!who) return privately(interaction, `No saved matches found for ${esc(typed)}. Pick a player from the list, or team.`);
+      await interaction.deferReply();
+      const { png, text, message } = ratingGraph(db, CLUB_ID, who, interaction.options.getString('range') === 'all' ? null : DEFAULT_RANGE);
+      if (message) return interaction.editReply({ content: message });
+      return interaction.editReply({ files: [{ attachment: png, name: 'ratings.png', description: text }], allowedMentions: NO_PINGS });
     }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);
