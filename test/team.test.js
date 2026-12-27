@@ -207,7 +207,7 @@ test('milestones are posted, and a failed send is retried', async () => {
 
   const channel = fakeChannel();
   assert.equal(await announceMilestones({ db: store.db, season, channel, log: () => {} }), 1);
-  assert.equal(channel.messages[0].embeds[0].description, '**2punchz** scored **250 goals** for the club!');
+  assert.equal(channel.messages[0].embeds[0].description, '**AK7** scored **250 goals** for the club!');
   assert.equal(await announceMilestones({ db: store.db, season, channel, log: () => {} }), 0);
   store.close();
 });
