@@ -11,6 +11,7 @@ import { createCheckRunner } from './runner.js';
 import { createClient, readDiscordConfig } from './client.js';
 import { COMMANDS, handleInteraction } from './commands.js';
 import { afterCheck } from './notify.js';
+import { startClockFeed } from './clock.js';
 
 let config;
 try {
@@ -32,6 +33,7 @@ const client = createClient();
 let stopPolling = () => {};
 let stopRecaps = () => {};
 const stopBackups = startDailyBackups(store.db, { dir: BACKUP_DIR });
+const clockServer = startClockFeed(store.db);
 
 // When started by the supervisor, exit if it goes away (e.g. the task is
 // stopped) so the bot is never left running unsupervised.
@@ -54,6 +56,7 @@ function shutdown(code = 0) {
   stopPolling();
   stopRecaps();
   stopBackups();
+  clockServer.close();
   client.destroy();
   store.close();
   process.exit(code);
