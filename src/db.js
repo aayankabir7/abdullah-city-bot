@@ -127,6 +127,18 @@ const MIGRATIONS = [
     clean_sheets_gk INTEGER,
     fetched_at      INTEGER NOT NULL
   )`,
+  // 2: EA's all-time club record, the last good copy. Used by the clock feed.
+  `CREATE TABLE club_record (
+    club_id       TEXT PRIMARY KEY,
+    division      INTEGER NOT NULL,
+    best_division INTEGER NOT NULL,
+    won           INTEGER NOT NULL,
+    drawn         INTEGER NOT NULL,
+    lost          INTEGER NOT NULL,
+    goals_for     INTEGER NOT NULL,
+    goals_against INTEGER NOT NULL,
+    fetched_at    INTEGER NOT NULL
+  )`,
 ];
 
 const versionOf = (db) => db.prepare('PRAGMA user_version').get().user_version;

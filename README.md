@@ -40,6 +40,13 @@ npm run service:remove
 
 After updating the code, run `npm run service:remove`, `npm install`, then `npm run service:install`. Logs are in `logs/bot.log`.
 
+## Desk clock feed
+
+While the bot runs, `GET http://<this PC>:3000/clock` returns the latest matches, squad and session as JSON for the desk clock. It's read-only, comes from the saved database and never contacts EA. If port 3000 is taken, the bot logs it and runs without the feed.
+
+- `club` is EA's all-time record and division, saved at startup, after new matches and otherwise once a day. If EA fails, the last saved copy stays. Until there is one, it counts saved matches and `division` is 0.
+- A session is over once a successful check at least an hour after its last match finds nothing newer.
+
 ## Names, numbers and positions
 
 `config/players.json` maps gamertags to display names and shirt numbers. Restart the bot after changing it.

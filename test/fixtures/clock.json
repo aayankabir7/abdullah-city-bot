@@ -1,0 +1,540 @@
+{
+ "v": 1,
+ "checkedAt": 1798104411,
+ "club": {
+  "division": 4,
+  "bestDivision": 2,
+  "won": 87,
+  "drawn": 17,
+  "lost": 59,
+  "goalsFor": 431,
+  "goalsAgainst": 348
+ },
+ "matches": [
+  {
+   "id": "1798104411",
+   "at": 1798104411,
+   "result": "L",
+   "goalsFor": 0,
+   "goalsAgainst": 4,
+   "opponent": "MCriters",
+   "forfeit": true,
+   "motm": null,
+   "players": [
+    {
+     "name": "AK7",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.1
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 5.9
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 0,
+     "rating": 5.6
+    }
+   ]
+  },
+  {
+   "id": "1798103711",
+   "at": 1798103711,
+   "result": "W",
+   "goalsFor": 8,
+   "goalsAgainst": 3,
+   "opponent": "El Nadaplete CF",
+   "forfeit": false,
+   "motm": "U. Tickletop",
+   "players": [
+    {
+     "name": "U. Tickletop",
+     "goals": 2,
+     "assists": 3,
+     "rating": 10
+    },
+    {
+     "name": "AK7",
+     "goals": 4,
+     "assists": 2,
+     "rating": 10
+    },
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 1,
+     "rating": 9.4
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 2,
+     "assists": 1,
+     "rating": 8.3
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 1,
+     "rating": 6.4
+    }
+   ]
+  },
+  {
+   "id": "1798102129",
+   "at": 1798102129,
+   "result": "W",
+   "goalsFor": 5,
+   "goalsAgainst": 2,
+   "opponent": "C0PIUM FC",
+   "forfeit": true,
+   "motm": "U. Tickletop",
+   "players": [
+    {
+     "name": "U. Tickletop",
+     "goals": 3,
+     "assists": 2,
+     "rating": 10
+    },
+    {
+     "name": "AK7",
+     "goals": 2,
+     "assists": 2,
+     "rating": 10
+    },
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 0,
+     "rating": 8
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 0,
+     "rating": 7.2
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.4
+    }
+   ]
+  },
+  {
+   "id": "1798101194",
+   "at": 1798101194,
+   "result": "D",
+   "goalsFor": 1,
+   "goalsAgainst": 1,
+   "opponent": "Calm Down",
+   "forfeit": false,
+   "motm": "U. Tickletop",
+   "players": [
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 0,
+     "rating": 8.5
+    },
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 0,
+     "rating": 7.6
+    },
+    {
+     "name": "A. Jr",
+     "goals": 1,
+     "assists": 0,
+     "rating": 7.3
+    },
+    {
+     "name": "AK7",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.5
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.3
+    }
+   ]
+  },
+  {
+   "id": "1798100209",
+   "at": 1798100209,
+   "result": "W",
+   "goalsFor": 3,
+   "goalsAgainst": 0,
+   "opponent": "Acapulco FC",
+   "forfeit": true,
+   "motm": "U. Tickletop",
+   "players": [
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 1,
+     "rating": 9.4
+    },
+    {
+     "name": "AK7",
+     "goals": 1,
+     "assists": 1,
+     "rating": 8.7
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 1,
+     "assists": 0,
+     "rating": 7.7
+    },
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.9
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.2
+    }
+   ]
+  },
+  {
+   "id": "1798099198",
+   "at": 1798099198,
+   "result": "W",
+   "goalsFor": 9,
+   "goalsAgainst": 2,
+   "opponent": "egoist club",
+   "forfeit": false,
+   "motm": "Big Randy",
+   "players": [
+    {
+     "name": "Big Randy",
+     "goals": 3,
+     "assists": 1,
+     "rating": 10
+    },
+    {
+     "name": "AK7",
+     "goals": 4,
+     "assists": 2,
+     "rating": 10
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 1,
+     "assists": 2,
+     "rating": 9.1
+    },
+    {
+     "name": "U. Tickletop",
+     "goals": 1,
+     "assists": 2,
+     "rating": 8.4
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 2,
+     "rating": 7.9
+    }
+   ]
+  },
+  {
+   "id": "1798097910",
+   "at": 1798097910,
+   "result": "W",
+   "goalsFor": 3,
+   "goalsAgainst": 1,
+   "opponent": "Incomodos FC",
+   "forfeit": false,
+   "motm": "AK7",
+   "players": [
+    {
+     "name": "AK7",
+     "goals": 3,
+     "assists": 0,
+     "rating": 9.2
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 2,
+     "rating": 8.2
+    },
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 1,
+     "rating": 8.2
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.8
+    }
+   ]
+  },
+  {
+   "id": "1798096683",
+   "at": 1798096683,
+   "result": "D",
+   "goalsFor": 1,
+   "goalsAgainst": 1,
+   "opponent": "AMIGO DE COTITO",
+   "forfeit": false,
+   "motm": "Big Randy",
+   "players": [
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 0,
+     "rating": 8
+    },
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 0,
+     "rating": 7.7
+    },
+    {
+     "name": "AK7",
+     "goals": 0,
+     "assists": 0,
+     "rating": 7.4
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 1,
+     "rating": 7.1
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.5
+    }
+   ]
+  },
+  {
+   "id": "1798095569",
+   "at": 1798095569,
+   "result": "W",
+   "goalsFor": 3,
+   "goalsAgainst": 2,
+   "opponent": "Wiseguys FC",
+   "forfeit": false,
+   "motm": "AK7",
+   "players": [
+    {
+     "name": "AK7",
+     "goals": 3,
+     "assists": 0,
+     "rating": 9.2
+    },
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 1,
+     "rating": 8.6
+    },
+    {
+     "name": "Big Randy",
+     "goals": 0,
+     "assists": 1,
+     "rating": 7.7
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 0,
+     "rating": 6.7
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 0,
+     "rating": 5.8
+    }
+   ]
+  },
+  {
+   "id": "1798093943",
+   "at": 1798093943,
+   "result": "W",
+   "goalsFor": 4,
+   "goalsAgainst": 1,
+   "opponent": "Pasaditos FC",
+   "forfeit": false,
+   "motm": "AK7",
+   "players": [
+    {
+     "name": "AK7",
+     "goals": 4,
+     "assists": 0,
+     "rating": 10
+    },
+    {
+     "name": "Ahugaard",
+     "goals": 0,
+     "assists": 1,
+     "rating": 9.4
+    },
+    {
+     "name": "A. Jr",
+     "goals": 0,
+     "assists": 2,
+     "rating": 8.2
+    },
+    {
+     "name": "Narra",
+     "goals": 0,
+     "assists": 1,
+     "rating": 7.7
+    },
+    {
+     "name": "U. Tickletop",
+     "goals": 0,
+     "assists": 0,
+     "rating": 7.2
+    }
+   ]
+  }
+ ],
+ "squad": [
+  {
+   "number": 16,
+   "name": "U. Tickletop",
+   "tag": "itzUzy",
+   "goals": 78,
+   "assists": 141,
+   "games": 146,
+   "rating": 8.1,
+   "passPct": 67,
+   "motm": 33
+  },
+  {
+   "number": 7,
+   "name": "AK7",
+   "tag": "2punchz",
+   "goals": 249,
+   "assists": 63,
+   "games": 163,
+   "rating": 8.0,
+   "passPct": 82,
+   "motm": 34
+  },
+  {
+   "number": 15,
+   "name": "Ahugaard",
+   "tag": "Ahu15",
+   "goals": 36,
+   "assists": 85,
+   "games": 163,
+   "rating": 7.9,
+   "passPct": 68,
+   "motm": 22
+  },
+  {
+   "number": 14,
+   "name": "Big Randy",
+   "tag": "Sick_Meerkat",
+   "goals": 20,
+   "assists": 25,
+   "games": 106,
+   "rating": 7.6,
+   "passPct": 74,
+   "motm": 14
+  },
+  {
+   "number": 8,
+   "name": "Narra",
+   "tag": "Avy73",
+   "goals": 6,
+   "assists": 3,
+   "games": 18,
+   "rating": 7.1,
+   "passPct": 78,
+   "motm": 2
+  },
+  {
+   "number": 6,
+   "name": "Shoiab",
+   "tag": "Rivertuba004",
+   "goals": 0,
+   "assists": 0,
+   "games": 4,
+   "rating": 6.9,
+   "passPct": 79,
+   "motm": 0
+  },
+  {
+   "number": 92,
+   "name": "Ronaldogoat",
+   "tag": "STAMPYDANTDMMRV",
+   "goals": 3,
+   "assists": 3,
+   "games": 22,
+   "rating": 6.8,
+   "passPct": 73,
+   "motm": 0
+  },
+  {
+   "number": 9,
+   "name": "A. Jr",
+   "tag": "YoAviWallinnnn",
+   "goals": 2,
+   "assists": 12,
+   "games": 61,
+   "rating": 6.5,
+   "passPct": 71,
+   "motm": 0
+  },
+  {
+   "number": 10,
+   "name": "Pessi",
+   "tag": "yvesstlaurenttt",
+   "goals": 5,
+   "assists": 10,
+   "games": 34,
+   "rating": 6.5,
+   "passPct": 81,
+   "motm": 1
+  }
+ ],
+ "session": {
+  "id": "s1",
+  "over": true,
+  "played": 10,
+  "won": 7,
+  "drawn": 2,
+  "lost": 1,
+  "goalsFor": 37,
+  "goalsAgainst": 17,
+  "topGoals": {
+   "name": "AK7",
+   "value": 21
+  },
+  "topAssists": {
+   "name": "U. Tickletop",
+   "value": 10
+  },
+  "topMotm": {
+   "name": "U. Tickletop",
+   "value": 4
+  }
+ }
+}

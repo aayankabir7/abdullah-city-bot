@@ -20,3 +20,6 @@ export const RETRY_BASE_DELAY_MS = 30_000;
 // /update: someone is waiting on the reply, so retry once, quickly.
 export const UPDATE_FETCH_OPTS = { attempts: 2, baseDelayMs: 3_000 };
 export const UPDATE_COOLDOWN_MS = 60_000;
+
+// The desk clock's feed. The clock's firmware expects this port.
+export const CLOCK_PORT = 3000;
