@@ -4,6 +4,7 @@
 import http from 'node:http';
 import { CLUB_ID, CLOCK_PORT } from './config.js';
 import { LAST_CHECK_KEY } from './check.js';
+import { savedClubRecord } from './club.js';
 import { getMeta } from './db.js';
 import { n, resultOf } from './format.js';
 import { displayName, shirtNumber } from './players.js';
@@ -25,9 +26,9 @@ function record(matches) {
   };
 }
 
-// EA's division and all-time record aren't saved, so this is the record in
-// saved matches. The clock hides a division of 0.
-const clubFeed = (db, clubId) => ({ division: 0, bestDivision: 0, ...record(recentMatches(db, clubId, -1)) });
+// EA's all-time record. Until one is saved, the record in saved matches, with a
+// division of 0, which the clock hides.
+const clubFeed = (db, clubId) => savedClubRecord(db, clubId) ?? ({ division: 0, bestDivision: 0, ...record(recentMatches(db, clubId, -1)) });
 
 // Our players only, best rating first, anyone who didn't play last.
 const ourPlayers = (db, clubId, matchId) => db.prepare(`

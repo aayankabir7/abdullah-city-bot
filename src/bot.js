@@ -12,6 +12,7 @@ import { createClient, readDiscordConfig } from './client.js';
 import { COMMANDS, handleInteraction } from './commands.js';
 import { afterCheck } from './notify.js';
 import { startClockFeed } from './clock.js';
+import { createClubUpdater } from './club.js';
 
 let config;
 try {
@@ -76,12 +77,15 @@ client.once(Events.ClientReady, async (ready) => {
     if (!channel?.isTextBased() || channel.guildId !== config.guildId) {
       throw new Error('CHANNEL_ID is not a text channel in the GUILD_ID server');
     }
+    const club = createClubUpdater(store.db);
+    club.refresh();
     // The recapper runs a fresh check when a recap comes due, so it needs runCheck.
     let runCheck;
     const recapper = createRecapper({ store, clubId: CLUB_ID, channel, runCheck: () => runCheck() });
     stopRecaps = recapper.stop;
     runCheck = createCheckRunner(store, {
       afterCheck: async (result) => {
+        club.onCheck(result); // runs on its own, so EA being slow holds nothing up
         const posted = await afterCheck(store, channel, result);
         // Recaps and milestones are extras: a failure there is logged and
         // never blocks match reports.

@@ -33,7 +33,27 @@ export async function fetchMemberStats({ fetchImpl = fetch, timeoutMs = REQUEST_
   return body;
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export function clubStatsUrl() {
+  return `${API_BASE}/clubs/overallStats?${new URLSearchParams({ platform: PLATFORM, clubIds: CLUB_ID })}`;
+}
+
+// The only place EA gives the current division.
+export function clubSearchUrl(clubName) {
+  return `${API_BASE}/currentSeasonLeaderboard/search?${new URLSearchParams({ platform: PLATFORM, clubName })}`;
+}
+
+async function fetchList(url, what, { fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  const res = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+  if (!res.ok) throw new Error(`EA returned HTTP ${res.status} for ${what}`);
+  const body = await res.json();
+  if (!Array.isArray(body)) throw new Error(`Unexpected response for ${what}: not an array`);
+  return body;
+}
+
+export const fetchClubStats = (opts) => fetchList(clubStatsUrl(), 'club stats', opts);
+export const fetchClubSearch = (clubName, opts) => fetchList(clubSearchUrl(clubName), 'club search', opts);
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // One request with Node's default fetch headers. Throws on timeout, network
 // error, non-2xx status or a body that isn't a JSON array.

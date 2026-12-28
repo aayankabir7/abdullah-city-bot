@@ -44,7 +44,7 @@ After updating the code, run `npm run service:remove`, `npm install`, then `npm 
 
 While the bot runs, `GET http://<this PC>:3000/clock` returns the latest matches, squad and session as JSON for the desk clock. It's read-only, comes from the saved database and never contacts EA. If port 3000 is taken, the bot logs it and runs without the feed.
 
-- `club` counts saved matches only, and `division` is 0, because EA's division and all-time record aren't saved.
+- `club` is EA's all-time record and division, saved at startup, after new matches and otherwise once a day. If EA fails, the last saved copy stays. Until there is one, it counts saved matches and `division` is 0.
 - A session is over once a successful check at least an hour after its last match finds nothing newer.
 
 ## Names, numbers and positions
