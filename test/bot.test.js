@@ -24,7 +24,7 @@ test('forfeit loss gets one line plus who played', () => {
   assert.equal(embed.title, '❌ Loss 0–4 vs MCriters (forfeit)');
   assert.match(embed.description, /^🏳️ .*(Abdullah City.*MCriters|MCriters.*Abdullah City)/);
   const text = embedText(payload);
-  assert.match(embed.description, /\*Played: AK7, A\. Jr, Ahugaard\.\*$/);
+  assert.match(embed.description, /\*Played: AK7, A\. Jr, Ahugaard\. No grades for a forfeit\.\*$/);
   assert.doesNotMatch(text, /Big Randy|Tickletop/);
   assert.doesNotMatch(text, /Opponent\d+/, 'opposing players never appear');
   store.close();
@@ -165,7 +165,7 @@ test('a failed Discord send is retried on the next check', async () => {
 // --- slash commands ---
 
 test('slash commands are registered', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'leaderboard', 'season', 'update', 'tonight']);
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'grades', 'leaderboard', 'season', 'update', 'session', 'sessions', 'endsession', 'tonight']);
 });
 
 test('/form skips matches the player did not play and ignores case', async () => {
@@ -180,7 +180,7 @@ test('/form skips matches the player did not play and ignores case', async () =>
     .filter((p) => p && p.secondsPlayed !== '0')
     .slice(0, 5);
   const expectedAvg = played.reduce((s, p) => s + Number(p.rating), 0) / played.length;
-  assert.equal(embed.fields.find((f) => f.name === 'Avg rating').value, expectedAvg.toFixed(2));
+  assert.equal(embed.fields.find((f) => f.name === 'EA average').value, expectedAvg.toFixed(2));
   store.close();
 });
 

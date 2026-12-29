@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { MessageFlags } from 'discord.js';
 import { openDb, getMeta } from '../src/db.js';
 import { parseMatch } from '../src/parse.js';
-import { latestSession, buildRecapEmbed, createRecapper, RECAP_DELAY_MS } from '../src/recap.js';
+import { buildSessionEmbed, createRecapper, RECAP_DELAY_MS } from '../src/recap.js';
+import { latestSession } from '../src/sessions.js';
 import { recordMilestones, announceMilestones } from '../src/milestones.js';
 import { parseMemberStats } from '../src/season.js';
 import { parseTonightTime } from '../src/tonight.js';
@@ -25,28 +26,29 @@ const save = (store, raws) => { for (const raw of raws) store.saveMatch(parseMat
 
 const T = 1_800_000_000; // 2027-01-15 08:00 UTC, 2:00 AM CST
 
-test('a session is the latest run of matches less than an hour apart', () => {
+test('a session is the latest run of matches with breaks of 3 hours at most', () => {
   const store = loadDb(':memory:', [
-    at(NORMAL_WIN, T - 4 * 3600, 'old'), // separate, earlier session
+    at(NORMAL_WIN, T - 6 * 3600, 'old'), // separate, earlier session
     at(DRAW, T - 50 * 60), at(NORMAL_WIN, T - 20 * 60), at(FORFEIT_LOSS, T),
   ]);
   const session = latestSession(store.db, CLUB);
-  assert.deepEqual(session.map((m) => m.timestamp), [T - 50 * 60, T - 20 * 60, T]);
+  assert.deepEqual(session.matches.map((m) => m.timestamp), [T - 50 * 60, T - 20 * 60, T]);
   store.close();
 });
 
-test('the recap has record, goals, best average rating without forfeits, and top scorer', () => {
+test('the recap has record, goals, best average grade, and top scorer', () => {
   const store = loadDb(':memory:', [at(DRAW, T - 50 * 60), at(NORMAL_WIN, T - 20 * 60), at(FORFEIT_LOSS, T)]);
-  const embed = buildRecapEmbed(store.db, CLUB, latestSession(store.db, CLUB));
+  const embed = buildSessionEmbed(store.db, CLUB, latestSession(store.db, CLUB));
   const f = (name) => embed.fields.find((x) => x.name === name).value;
 
   assert.equal(embed.title, '📋 Session recap · 3 matches');
   assert.equal(f('Record'), '1W 1D 1L');
   assert.equal(f('Goals'), '9 for, 8 against'); // 1–1, 8–3, 0–4
-  // Ratings only from the draw and the 8–3 (forfeit left out); itzUzy had 8.5 and 10.0.
-  assert.equal(f('Best avg rating'), 'U. Tickletop · 9.3 over 2 matches');
+  // Only the draw and the 8–3 count (forfeit left out), too few for an average grade.
+  assert.equal(f('Best average grade'), 'Nobody has 3 graded matches');
+  assert.match(embed.description, /`EA 9\.3` \*\*U\. Tickletop\*\*:/);
   assert.equal(f('Top scorer'), 'AK7 · 4 goals');
-  assert.equal(embed.footer.text, 'Ratings leave out 1 forfeit');
+  assert.equal(embed.footer.text, 'Grades and EA averages leave out 1 forfeit');
   assert.ok(embed.description.startsWith('Jan 15, 1:10 AM to Jan 15, 2:00 AM CST'), embed.description);
   store.close();
 });

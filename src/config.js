@@ -13,6 +13,12 @@ export const POLL_INTERVAL_MS = 30 * 60 * 1000;
 // Upper bound on the poll interval while EA keeps failing.
 export const MAX_POLL_INTERVAL_MS = 2 * 60 * 60 * 1000;
 
+// A session ends this long after its last match, or with /endsession.
+export const SESSION_END_S = 60 * 60;
+// If another match starts within this long of the session's last one, the
+// session reopens. After that it's a new session.
+export const SESSION_REOPEN_S = 3 * 60 * 60;
+
 export const REQUEST_TIMEOUT_MS = 15_000;
 export const RETRY_ATTEMPTS = 4;
 export const RETRY_BASE_DELAY_MS = 30_000;

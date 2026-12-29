@@ -3,7 +3,7 @@ import { EMBED } from './colors.js';
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
   getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, neighbours, opponentClubs,
-  findOpponent, playerId,
+  findOpponent, playerId, allMatches,
   LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
@@ -11,10 +11,14 @@ import { opponentRecord, opponentEmbed } from './opponent.js';
 import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
 import { buildCard, drawCard, cardText } from './card.js';
 import { lineupStats, lineupsMessage } from './lineups.js';
+import { gradeTable, gradesEmbed } from './grades.js';
+import { averageLetter, MIN_GRADED } from './grade.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
+import { sessionReply, sessionListReply, latestSessionId } from './session-pages.js';
+import { endedReply, unreachableReply } from './endsession.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
 
 const defaultSeason = createSeasonCache();
@@ -94,9 +98,13 @@ export const COMMANDS = [
     description: 'Player card from the whole season',
     options: [{ type: ApplicationCommandOptionType.String, name: 'player', description: 'Name or gamertag', required: true, autocomplete: true }],
   },
+  { name: 'grades', description: "Everyone's average match grade, and how grades work" },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
   { name: 'update', description: 'Check EA for new matches now' },
+  { name: 'session', description: 'Full review of the latest session' },
+  { name: 'sessions', description: 'List every session and open any review' },
+  { name: 'endsession', description: 'End the current session now and post its recap' },
   {
     name: 'tonight',
     description: "Ask who's playing tonight",
@@ -191,14 +199,17 @@ export function formEmbed({ playerName: tag, matches }) {
     const r = resultOf(m);
     const extras = [m.goals && `${m.goals}G`, m.assists && `${m.assists}A`, m.mom && '🏅', m.red_cards && '🟥']
       .filter(Boolean).join(' ');
-    return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
+    return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.grade.letter ?? '–'}\` (EA ${m.rating?.toFixed(1) ?? '–'}${m.grade.none && !m.forfeit ? `, ${m.grade.none}` : ''})${extras ? ` · ${extras}` : ''}`;
   });
+  const graded = matches.filter((m) => m.grade.letter);
+  const average = graded.length >= MIN_GRADED ? averageLetter(graded.reduce((sum, m) => sum + m.grade.points, 0) / graded.length) : `Needs ${MIN_GRADED} graded matches`;
   return {
     title: `Form: ${esc(playerName(tag))} (last ${matches.length})`,
     description: `${matches.map(resultOf).join(' ')}\n\n${lines.join('\n')}`,
     color: EMBED.matches,
     fields: [
-      { name: 'Avg rating', value: avg(matches, 'rating').toFixed(2), inline: true },
+      { name: 'Average grade', value: average, inline: true },
+      { name: 'EA average', value: avg(matches, 'rating').toFixed(2), inline: true },
       { name: 'Goals', value: String(matches.reduce((s, m) => s + (m.goals ?? 0), 0)), inline: true },
       { name: 'Assists', value: String(matches.reduce((s, m) => s + (m.assists ?? 0), 0)), inline: true },
     ],
@@ -283,16 +294,16 @@ async function handleAutocomplete(interaction, db) {
   return interaction.respond(playerChoices(db, typed));
 }
 
-const EXPIRED = { match: '/match', matches: '/matches' };
+const EXPIRED = { match: '/match', matches: '/matches', session: '/session', sessions: '/sessions', endsession: '/endsession' };
 
-async function handleComponent(interaction, db) {
+async function handleComponent(interaction, db, { sessionEnder }) {
   const [kind, a, b, ...rest] = interaction.customId.split(':');
   if (kind === 'matches' && a === 'page' && /^-?\d+$/.test(b)) {
     const [result, opponent, type] = rest;
     await interaction.deferUpdate();
     return interaction.editReply(historyMessage(db, Number(b), { result: result || null, opponent: opponent || null, type: type || null }));
   }
-  if (kind === 'matches' && a === 'open') {
+  if ((kind === 'matches' && a === 'open') || (kind === 'session' && a === 'match')) {
     // Opened privately, so browsing doesn't fill the channel or replace the list.
     const id = interaction.values?.[0];
     if (id && getMatch(db, id)) {
@@ -303,6 +314,29 @@ async function handleComponent(interaction, db) {
   if (kind === 'match' && (a === 'older' || a === 'newer') && getMatch(db, b)) {
     await interaction.deferUpdate();
     return interaction.editReply(matchReply(db, neighbours(db, b)[a] ?? b));
+  }
+  if (kind === 'session' && (a === 'older' || a === 'newer')) {
+    const message = sessionReply(db, CLUB_ID, b, a);
+    if (message) {
+      await interaction.deferUpdate();
+      return interaction.editReply(message);
+    }
+  }
+  if (kind === 'sessions' && a === 'page' && /^-?\d+$/.test(b)) {
+    await interaction.deferUpdate();
+    return interaction.editReply(sessionListReply(db, CLUB_ID, Number(b)));
+  }
+  if (kind === 'sessions' && a === 'open') {
+    const message = sessionReply(db, CLUB_ID, interaction.values?.[0]);
+    if (message) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return interaction.editReply(message);
+    }
+  }
+  if (kind === 'endsession' && a === 'anyway') {
+    if (!sessionEnder) return privately(interaction, 'Still starting up. Try again in a moment.');
+    await interaction.deferUpdate();
+    return interaction.editReply(endedReply(await sessionEnder.endAnyway(b, Number(rest[0]))));
   }
   if (kind === 'tonight' && STATUSES[b]) {
     if (!pollState(db, a)) {
@@ -317,12 +351,12 @@ async function handleComponent(interaction, db) {
 
 // services: season (cached EA season stats), update (runs a check and posts,
 // resolves to { saved, posted, errors }) and updateCooldown. The bot passes
-// these in; tests pass fakes.
+// sessionEnder (from endsession.js) in too; tests pass fakes.
 export async function handleInteraction(interaction, db, {
-  season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown,
+  season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown, sessionEnder = null,
 } = {}) {
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
-  if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db);
+  if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db, { sessionEnder });
   if (!interaction.isChatInputCommand()) return;
 
   switch (interaction.commandName) {
@@ -394,6 +428,11 @@ export async function handleInteraction(interaction, db, {
         files: [{ attachment: drawCard(card, new Date(saved.fetchedAt)), name: 'card.png', description: cardText(card) }], allowedMentions: NO_PINGS,
       });
     }
+    case 'grades': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply({ embeds: [gradesEmbed(gradeTable(allMatches(db), CLUB_ID), savedMatchSummary(db))], allowedMentions: NO_PINGS });
+    }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);
       if (!rows.length) return interaction.reply({ content: 'No matches logged yet.', flags: MessageFlags.Ephemeral });
@@ -407,6 +446,29 @@ export async function handleInteraction(interaction, db, {
       } catch (err) {
         console.error(`/season: ${err.message}`);
         return interaction.editReply({ content: "Couldn't reach EA for season stats. Try again in a few minutes." });
+      }
+    }
+    case 'session': {
+      const id = latestSessionId(db, CLUB_ID);
+      if (!id) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply(sessionReply(db, CLUB_ID, id));
+    }
+    case 'sessions': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply(sessionListReply(db, CLUB_ID, 0));
+    }
+    case 'endsession': {
+      if (!sessionEnder) return privately(interaction, 'Still starting up. Try again in a moment.');
+      // Only the recap goes in the channel.
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        const outcome = await sessionEnder.end();
+        return await interaction.editReply(outcome.status === 'unreachable' ? unreachableReply(outcome) : endedReply(outcome));
+      } catch (err) {
+        console.error(`/endsession: ${err.message}`);
+        return interaction.editReply({ content: 'Something went wrong while ending the session. Try again in a minute.' });
       }
     }
     case 'tonight': {

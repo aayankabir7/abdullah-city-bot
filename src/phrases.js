@@ -218,10 +218,23 @@ export const PHRASES = {
   poorTackling: [
     (d) => `mistimed tackles, ${d.of}`, (d) => `kept missing in the tackle, ${d.of}`, (d) => `tackling was off, ${d.of}`, (d) => `couldn't win the ball back, ${d.of} tackles`,
   ],
-  // Added to good work when the rating is low.
+  // Added to good work when EA's rating is low.
   undersold: [
-    (d) => `, better than a ${d.rating} suggests`, (d) => `, which the ${d.rating} rating undersells`,
-    (d) => `, worth more than a ${d.rating}`, (d) => `, more than the ${d.rating} shows`,
+    (d) => `, better than EA's ${d.rating} suggests`, (d) => `, which EA's ${d.rating} undersells`,
+    (d) => `, worth more than EA's ${d.rating}`, (d) => `, more than EA's ${d.rating} shows`,
+  ],
+  // Our grade is a long way from EA's rating. d.why is the numbers behind it.
+  aboveEa: [
+    (d) => `graded above EA for ${d.why}`, (d) => `our grade is higher than EA's: ${d.why}`,
+    (d) => `gets more from us than from EA for ${d.why}`, (d) => `better here than with EA, thanks to ${d.why}`,
+  ],
+  belowEa: [
+    (d) => `graded below EA for ${d.why}`, (d) => `our grade is lower than EA's: ${d.why}`,
+    (d) => `gets less from us than from EA for ${d.why}`, (d) => `lower here than with EA, down to ${d.why}`,
+  ],
+  quietService: [
+    (d) => `quiet service, only ${d.shots}`, (d) => `little service, with only ${d.shots}`,
+    (d) => `only ${d.shots}, so not marked down for a quiet game`, (d) => `not blamed for a quiet game with only ${d.shots}`,
   ],
   aboveUsual: [
     (d) => `well above the usual ${d.usual} at ${d.pos}`, (d) => `a big step up from the usual ${d.usual} at ${d.pos}`,

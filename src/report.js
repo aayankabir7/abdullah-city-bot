@@ -34,7 +34,7 @@ export function buildMatchReport({ match, clubs, players, summary }, clubId) {
   if (assisters.length && !match.forfeit) fields.push({ name: '👟 Assists', value: assisters.join('\n'), inline: true });
   if (!match.forfeit) fields.push({
     name: '🏅 MOTM',
-    value: motm ? `${nameOf(motm)} (${fmtRating(motm.rating)})` : 'Went to the opposition',
+    value: motm ? `${nameOf(motm)} (EA ${fmtRating(motm.rating)})` : 'Went to the opposition',
     inline: true,
   });
   if (sentOff.length || theirSentOff.length) {

@@ -57,7 +57,17 @@ export const jsonResponse = (body, status = 200) =>
 export function fakeChannel({ failOn = new Set(), failAll = false } = {}) {
   const sent = [];
   const messages = [];
+  // Discord's channel.messages.edit; edits are kept by message ID.
+  const edits = [];
+  let editError = null;
+  Object.defineProperty(messages, 'edit', {
+    value: async (id, payload) => { if (editError) throw editError; edits.push({ id, payload }); },
+  });
   return {
+    edits,
+    // What each message says now, edits included.
+    live: () => messages.map((m, i) => edits.findLast((e) => e.id === `msg${i + 1}`)?.payload ?? m),
+    failEdits(err) { editError = err; },
     sent,
     messages,
     async send(payload) {
@@ -65,6 +75,7 @@ export function fakeChannel({ failOn = new Set(), failAll = false } = {}) {
       if (failAll || failOn.has(id)) throw new Error('Discord is down');
       sent.push(id);
       messages.push(payload);
+      return { id: `msg${messages.length}` };
     },
   };
 }

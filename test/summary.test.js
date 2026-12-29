@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSummary, createHistory, replaySummaries, summaryText, MIN_HISTORY } from '../src/summary.js';
 import { createPhrasebook, PHRASES, REPORT_MEMORY } from '../src/phrases.js';
+import { gradeMatch } from '../src/grade.js';
 import { createRoster, loadRoster } from '../src/players.js';
 import { allMatches } from '../src/queries.js';
 import { CLUB, fixture, loadDb, manyMatches, FORFEIT_LOSS } from './helpers.js';
@@ -24,7 +25,7 @@ const details = (players, score = [0, 0], id = 'm') => ({ match: { match_id: id,
 const summarise = (players, score, options) => buildSummary(details(players, score), CLUB, options);
 const lineOf = (summary, name = 'Tester') => summary.players.find((l) => l.includes(name)).split('): ')[1];
 const line = (p, others = [], score = [0, 0], options = {}) => lineOf(summarise([player(p), ...others], score, options));
-const usual = (values) => ({ history: { usual: () => ({ avgRating: 7, avgShots: 1, passPct: 78, ...values }) } });
+const usual = (values) => ({ history: { usual: () => ({ points: 2, avgShots: 1, passPct: 78, ...values }) } });
 
 // Which rules fired, whatever wording was picked.
 const rules = (players, score, options) => new Set(summarise(players, score, options).used.map((u) => u.split(':')[0]));
@@ -126,8 +127,9 @@ test('a red card line says it hurt the team and judges nothing else', () => {
   assert.ok(PHRASES.sentOff.some((w) => `${w()}.` === text), text);
 });
 
+// Defenders have no grade, so no grade explanation takes over these wordings.
 test('tackles are credit, criticism or left out', () => {
-  const tackles = (made, attempts, pos = 'midfielder') => rules([player({ tackles_made: made, tackle_attempts: attempts, pos })]);
+  const tackles = (made, attempts, pos = 'defender') => rules([player({ tackles_made: made, tackle_attempts: attempts, pos })]);
   hasNot(tackles(4, 11), 'strongTackling', 'poorTackling');
   has(tackles(4, 6), 'strongTackling');
   has(tackles(0, 10), 'poorTackling');
@@ -135,16 +137,17 @@ test('tackles are credit, criticism or left out', () => {
 });
 
 test('passing is tidy, loose or left out', () => {
-  const passing = (made, attempts, options) => rules([player({ passes_made: made, pass_attempts: attempts })], [0, 0], options);
-  assert.match(line({ passes_made: 9, pass_attempts: 17 }), /^loose passing, 9 of 17\.$/);
+  const passing = (made, attempts, options) => rules([player({ pos: 'defender', passes_made: made, pass_attempts: attempts })], [0, 0], options);
+  assert.match(line({ pos: 'defender', passes_made: 9, pass_attempts: 17 }), /^loose passing, 9 of 17\.$/);
   has(passing(12, 13), 'tidyPassing');
   hasNot(passing(14, 20), 'tidyPassing', 'loosePassing');
   has(passing(13, 20, usual({ passPct: 80 })), 'loosePassing');
   hasNot(passing(13, 20, usual({ passPct: 79 })), 'loosePassing');
 });
 
-test('good work with a low rating is credited', () => {
-  has(rules([player({ rating: 6.2, tackles_made: 5, tackle_attempts: 8 })]), 'undersold');
+test("good work with a low EA rating is credited, or explains the grade", () => {
+  has(rules([player({ rating: 6.2, tackles_made: 5, tackle_attempts: 8 })]), 'aboveEa');
+  has(rules([player({ pos: 'defender', rating: 6.2, tackles_made: 5, tackle_attempts: 8 })]), 'undersold');
   hasNot(rules([player({ rating: 8, tackles_made: 5, tackle_attempts: 8 })]), 'undersold');
 });
 
@@ -183,7 +186,7 @@ test('forfeits are one line plus who played', () => {
   const { story, players, notes } = replaySummaries(allMatches(store.db), CLUB, FORFEIT_LOSS);
   assert.match(story, /^🏳️ [^\n]{10,120}$/);
   assert.deepEqual(players, []);
-  assert.deepEqual(notes, ['Played: AK7, A. Jr, Ahugaard.']);
+  assert.deepEqual(notes, ['Played: AK7, A. Jr, Ahugaard. No grades for a forfeit.']);
   store.close();
 });
 
@@ -257,14 +260,15 @@ test('a usual needs 5 full matches in the same position, without forfeits or ear
   add({ rating: 1, pos: 'forward' });
   assert.equal(history.usual(player()), null);
   add({ rating: 8 });
-  assert.equal(history.usual(player()).avgRating, 8);
+  assert.ok(history.usual(player()).points > 0);
   assert.equal(history.usual(player({ pos: 'forward' })), null);
 });
 
-test('a rating is compared with the usual when it is a point or more away', () => {
-  has(rules([player({ rating: 8 })], [0, 0], usual({ avgRating: 7 })), 'aboveUsual');
-  has(rules([player({ rating: 6 })], [0, 0], usual({ avgRating: 7 })), 'belowUsual');
-  hasNot(rules([player({ rating: 7.9 })], [0, 0], usual({ avgRating: 7 })), 'aboveUsual');
+test('our grade, not the rating, is compared with the usual when it is a full grade or more away', () => {
+  const { points } = gradeMatch(details([player()])).get('P');
+  has(rules([player()], [0, 0], usual({ points: points - 1.1 })), 'aboveUsual');
+  has(rules([player()], [0, 0], usual({ points: points + 1.1 })), 'belowUsual');
+  hasNot(rules([player()], [0, 0], usual({ points: points - 0.9 })), 'aboveUsual', 'belowUsual');
 });
 
 // --- names ---

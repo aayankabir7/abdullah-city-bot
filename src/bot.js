@@ -4,6 +4,7 @@ import { acquireLock, ALREADY_RUNNING_EXIT } from './lock.js';
 import { startDailyBackups } from './backup.js';
 import { createSeasonCache, saveSeason } from './season.js';
 import { createRecapper } from './recap.js';
+import { createSessionEnder } from './endsession.js';
 import { announceMilestones } from './milestones.js';
 import { openDb } from './db.js';
 import { startPolling } from './poller.js';
@@ -96,6 +97,9 @@ client.once(Events.ClientReady, async (ready) => {
       },
     });
     services.update = () => runCheck({ fetchOpts: UPDATE_FETCH_OPTS });
+    services.sessionEnder = createSessionEnder({
+      store, clubId: CLUB_ID, recapper, runCheck: services.update, channelId: channel.id,
+    });
     stopPolling = startPolling(runCheck);
   } catch (err) {
     console.error(`startup failed: ${err.message}`);
