@@ -18,6 +18,8 @@ import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
 import { backButtons, button, matchesPlace, parsePlace, sessionPlace, sessionsPlace, stepId } from './nav.js';
+import { footedInteraction } from './footer.js';
+import { helpReply, helpCommandReply } from './help.js';
 import { sessionReply, sessionListReply, latestSessionId } from './session-pages.js';
 import { endedReply, unreachableReply } from './endsession.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
@@ -30,14 +32,25 @@ const OPPONENT_OPTION = {
   type: ApplicationCommandOptionType.String, name: 'opponent', required: false, autocomplete: true,
 };
 
+// The order of the groups in /help.
+export const GROUPS = ['Matches', 'Sessions', 'Players', 'Club', 'Bot'];
+
+// /help is built from these. Every command needs a group, a description, and an
+// example if it takes options. details is the longer text in its dropdown.
 export const COMMANDS = [
   {
     name: 'match',
+    group: 'Matches',
+    example: '/match opponent: Calm Down',
+    details: "The full report: score, scorers, and each player's grade with the reason. Older and Newer step through the other matches.",
     description: 'Show the latest match report, or our last match against a club',
     options: [{ ...OPPONENT_OPTION, description: 'Jump to our most recent match against this club' }],
   },
   {
     name: 'matches',
+    group: 'Matches',
+    example: '/matches result: Wins opponent: TITAROCKS',
+    details: 'Newest first, 10 per page. Pick a match from the dropdown to open its report in the same message.',
     description: 'List every saved match and open any report',
     options: [
       {
@@ -61,11 +74,17 @@ export const COMMANDS = [
   },
   {
     name: 'opponent',
+    group: 'Club',
+    example: '/opponent club: Calm Down',
+    details: 'Shows our wins, draws and losses, goals, past meetings and top scorer against them.',
     description: 'Our record against a club',
     options: [{ ...OPPONENT_OPTION, name: 'club', description: 'A club we have faced', required: true }],
   },
   {
     name: 'form',
+    group: 'Players',
+    example: '/form player: AK7',
+    details: 'Each match shows the result, our grade, the EA rating, goals and assists.',
     description: "Show a player's last 5 matches",
     options: [{
       type: ApplicationCommandOptionType.String,
@@ -77,6 +96,9 @@ export const COMMANDS = [
   },
   {
     name: 'graph',
+    group: 'Players',
+    example: '/graph who: AK7 range: All',
+    details: 'Shows how EA ratings went from match to match. Type team to see everyone together.',
     description: 'Line graph of match ratings for a player or the team',
     options: [
       { type: ApplicationCommandOptionType.String, name: 'who', description: 'A player, or team', required: true, autocomplete: true },
@@ -91,23 +113,67 @@ export const COMMANDS = [
   },
   {
     name: 'lineups',
+    group: 'Club',
+    example: '/lineups forfeits: True',
+    details: 'Shows which teammates win most often together.',
     description: 'Our record with each group and pair of players',
     options: [{ type: ApplicationCommandOptionType.Boolean, name: 'forfeits', description: 'Include forfeits (left out by default)', required: false }],
   },
   {
     name: 'card',
+    group: 'Players',
+    example: '/card player: AK7',
+    details: 'An image with an overall score and six stats, from the season totals EA gives us.',
     description: 'Player card from the whole season',
     options: [{ type: ApplicationCommandOptionType.String, name: 'player', description: 'Name or gamertag', required: true, autocomplete: true }],
   },
-  { name: 'grades', description: "Everyone's average match grade, and how grades work" },
-  { name: 'leaderboard', description: 'Club leaderboard by average rating' },
-  { name: 'season', description: "Every player's full season stats from EA" },
-  { name: 'update', description: 'Check EA for new matches now' },
-  { name: 'session', description: 'Full review of the latest session' },
-  { name: 'sessions', description: 'List every session and open any review' },
-  { name: 'endsession', description: 'End the current session now and post its recap' },
+  {
+    name: 'grades',
+    group: 'Players',
+    details: 'Grades run from S to D, compared with others in the same position. B is a normal game.',
+    description: "Everyone's average match grade, and how grades work",
+  },
+  {
+    name: 'leaderboard',
+    group: 'Players',
+    details: 'Uses EA ratings from every saved match, with appearances, goals, assists and MOTM awards.',
+    description: 'Club leaderboard by average rating',
+  },
+  {
+    name: 'season',
+    group: 'Players',
+    details: 'Asks EA for the latest totals, so they include matches from before the bot started saving.',
+    description: "Every player's full season stats from EA",
+  },
+  {
+    name: 'update',
+    group: 'Bot',
+    details: 'The bot already checks every 30 minutes. Use this to get a report sooner, once a minute at most.',
+    description: 'Check EA for new matches now',
+  },
+  {
+    name: 'session',
+    group: 'Sessions',
+    details: 'How the session went, a line on each player and the results. Pick a match from the dropdown to open its report. Older and Newer step through past sessions.',
+    description: 'Full review of the latest session',
+  },
+  {
+    name: 'sessions',
+    group: 'Sessions',
+    details: 'Newest first, 10 per page, with the record and goals. Pick one from the dropdown to open its review.',
+    description: 'List every session and open any review',
+  },
+  {
+    name: 'endsession',
+    group: 'Sessions',
+    details: 'Checks EA for new matches first. Only you see the reply, and the recap goes in the channel. Without it, a session ends after an hour with no match.',
+    description: 'End the current session now and post its recap',
+  },
   {
     name: 'tonight',
+    group: 'Sessions',
+    example: '/tonight time: 9pm',
+    details: 'Posts a list with In, Late and Out buttons for everyone to answer.',
     description: "Ask who's playing tonight",
     options: [{
       type: ApplicationCommandOptionType.String,
@@ -116,7 +182,16 @@ export const COMMANDS = [
       required: false,
     }],
   },
+  {
+    name: 'help',
+    group: 'Bot',
+    details: 'Pick a command from the dropdown to see its options and an example.',
+    description: 'List every command and what it does',
+  },
 ];
+
+// What Discord gets: the definitions without the parts only /help uses.
+export const DISCORD_COMMANDS = COMMANDS.map(({ group, example, details, ...command }) => command);
 
 const NO_PINGS = { parse: [] };
 const TYPE_NAME = { leagueMatch: 'league', playoffMatch: 'playoff', friendlyMatch: 'friendly' };
@@ -299,7 +374,7 @@ async function handleAutocomplete(interaction, db) {
   return interaction.respond(playerChoices(db, typed));
 }
 
-const EXPIRED = { match: '/match', matches: '/matches', session: '/session', sessions: '/sessions', endsession: '/endsession' };
+const EXPIRED = { match: '/match', matches: '/matches', session: '/session', sessions: '/sessions', endsession: '/endsession', help: '/help' };
 
 function placeMessage(db, place) {
   if (place?.kind === 'matches') return historyMessage(db, place.page, place.filters);
@@ -314,6 +389,8 @@ function nextMessage(db, [kind, a, b, ...rest], picked) {
   const isStep = a === 'older' || a === 'newer';
   const isPage = a === 'page' && /^-?\d+$/.test(b);
   if (kind === 'back') return placeMessage(db, parsePlace(a));
+  if (kind === 'help' && a === 'list') return helpReply(COMMANDS, GROUPS);
+  if (kind === 'help' && a === 'open') return helpCommandReply(COMMANDS, picked);
 
   if (kind === 'matches' && isPage) {
     const [result, opponent, type] = rest;
@@ -367,14 +444,17 @@ async function handleComponent(interaction, db, { sessionEnder }) {
 // services: season (cached EA season stats), update (runs a check and posts,
 // resolves to { saved, posted, errors }) and updateCooldown. The bot passes
 // sessionEnder (from endsession.js) in too; tests pass fakes.
-export async function handleInteraction(interaction, db, {
+export async function handleInteraction(received, db, {
   season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown, sessionEnder = null,
 } = {}) {
+  const interaction = footedInteraction(received);
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
   if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db, { sessionEnder });
   if (!interaction.isChatInputCommand()) return;
 
   switch (interaction.commandName) {
+    case 'help':
+      return interaction.reply(helpReply(COMMANDS, GROUPS));
     case 'match': {
       const typed = interaction.options.getString('opponent');
       const club = typed ? findOpponent(db, CLUB_ID, typed) : null;

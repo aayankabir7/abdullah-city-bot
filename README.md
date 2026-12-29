@@ -4,6 +4,8 @@ Discord bot for the Abdullah City EA FC Pro Clubs team. It checks EA every 30 mi
 
 ## Commands
 
+`/help` lists them in Discord, built from the definitions in `src/commands.js`.
+
 | Command | What it does |
 |---|---|
 | `/match [opponent]` | Latest match report, with Older and Newer buttons. With a club, jumps to our last match against them. |
@@ -21,10 +23,13 @@ Discord bot for the Abdullah City EA FC Pro Clubs team. It checks EA every 30 mi
 | `/sessions` | Every session, newest first, 10 per page. The dropdown opens any review in the same message, with a Back button to the same page. |
 | `/endsession` | Checks EA, ends the current session and posts its recap. Only you see the reply. |
 | `/tonight [time]` | Asks who's playing, with In, Late and Out buttons. |
+| `/help` | Every command by group, with a dropdown for more about each one. |
 
 Only `/season`, `/update` and `/endsession` contact EA. Everything else reads the saved database. Anyone in the channel can use the buttons and dropdowns, and everyone sees the result. They keep working after a restart; any that can't will say to run the command again.
 
 The bot also posts session recaps and milestones by itself.
+
+Every message ends with "Type /help for all commands", added in `src/footer.js`. Private error replies and `/help` itself leave it out.
 
 ## Setup
 

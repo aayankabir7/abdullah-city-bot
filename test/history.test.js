@@ -44,7 +44,7 @@ const run = async (store, spec) => {
 const lines = (reply) => reply.embeds[0].description.split('\n');
 const component = (reply, label) => reply.components.flatMap((r) => r.components).find((c) => c.label === label);
 const dropdown = (reply) => reply.components.flatMap((r) => r.components).find((c) => c.custom_id.startsWith('matches:open:'));
-const footerId = (reply) => reply.embeds[0].footer.text.split(' · ').at(-1);
+const footerId = (reply) => reply.embeds[0].footer.text.split(' · ').at(-2); // before the /help reminder
 const changed = (id, matchId, daysAgo, edit) => {
   const raw = structuredClone(fixture.find((m) => m.matchId === id));
   const copy = { ...raw, matchId, timestamp: raw.timestamp - daysAgo * 86400 };
@@ -60,7 +60,7 @@ test('/matches lists saved matches newest first, with the date history starts', 
   assert.ok(i.deferred);
   assert.equal(lines(reply).length, 10);
   assert.ok(lines(reply)[0].startsWith('`Dec 24, 3:26 AM` ❌ **L 0–4** vs MCriters (forfeit)'));
-  assert.equal(reply.embeds[0].footer.text, 'Page 1 of 1 · 10 matches · saved since Dec 24, 2026 · US Central (CST)');
+  assert.equal(reply.embeds[0].footer.text, 'Page 1 of 1 · 10 matches · saved since Dec 24, 2026 · US Central (CST) · Type /help for all commands');
   assert.equal(component(reply, 'Next ▶'), undefined, 'no buttons when everything fits on one page');
   assert.deepEqual(dropdown(reply).options.map((o) => o.value), newestFirst.map((m) => m.matchId));
   store.close();

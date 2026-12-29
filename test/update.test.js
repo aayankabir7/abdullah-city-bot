@@ -95,7 +95,7 @@ test('/update checks now, posts and says how many new matches were found', async
   const i = fakeInteraction({ command: 'update' });
   await handleInteraction(i, store.db, { update, updateCooldown: createCooldown(MIN) });
   assert.ok(i.deferred);
-  assert.equal(i.replies[0].content, 'Checked EA: found 3 new matches and posted 3 reports.');
+  assert.equal(i.replies[0].content, 'Checked EA: found 3 new matches and posted 3 reports.\n-# Type /help for all commands');
   assert.equal(channel.sent.length, 3);
   store.close();
 });
@@ -108,7 +108,7 @@ test('/update is limited to once a minute', async () => {
 
   const first = fakeInteraction({ command: 'update' });
   await handleInteraction(first, null, { update, updateCooldown });
-  assert.equal(first.replies[0].content, 'Checked EA: no new matches.');
+  assert.equal(first.replies[0].content, 'Checked EA: no new matches.\n-# Type /help for all commands');
 
   clock.advance(25_000);
   const second = fakeInteraction({ command: 'update' });
