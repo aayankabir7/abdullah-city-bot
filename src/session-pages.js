@@ -1,8 +1,9 @@
 // The /session and /sessions messages. Button and dropdown IDs carry the
 // session or page they mean, so they keep working after a restart.
-import { ButtonStyle, ComponentType } from 'discord.js';
+import { ComponentType } from 'discord.js';
 import { EMBED } from './colors.js';
 import { n, resultOf, fmtDay, fmtDayTime, fromEpoch, zoneName } from './format.js';
+import { backButtons, button, sessionPlace, sessionsPlace, stepId } from './nav.js';
 import { buildSessionEmbed } from './recap.js';
 import { allSessions, findSession, isOver, latestSession } from './sessions.js';
 import { plural } from './summary.js';
@@ -10,7 +11,6 @@ import { plural } from './summary.js';
 const PER_PAGE = 10;
 const MAX_OPTIONS = 25; // Discord's limit for a dropdown
 
-const button = (custom_id, label, disabled) => ({ type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id, label, disabled });
 const row = (...components) => ({ type: ComponentType.ActionRow, components });
 const select = (custom_id, placeholder, options) => row({ type: ComponentType.StringSelect, custom_id, placeholder, options });
 
@@ -23,8 +23,9 @@ function matchLabel(m) {
 }
 
 // The review of the session an ID belongs to, or of the one before or after it
-// (step 'older' or 'newer'). Null if there's no such session.
-export function sessionReply(db, clubId, id, step = null) {
+// (step 'older' or 'newer'). from is the /sessions page it was opened from, if
+// any (see nav.js). Null if there's no such session.
+export function sessionReply(db, clubId, id, { step = null, from = '' } = {}) {
   let found = findSession(db, clubId, id);
   if (step && found?.[step]) found = findSession(db, clubId, found[step].id);
   if (!found) return null;
@@ -32,10 +33,14 @@ export function sessionReply(db, clubId, id, step = null) {
   const heading = latest && !isOver(db, session) ? 'Session so far' : 'Session review';
   const matches = session.matches.slice(-MAX_OPTIONS);
   return {
+    content: '', // clears a red card alert when coming back from a match
     embeds: [buildSessionEmbed(db, clubId, session, { heading })],
     components: [
-      select('session:match', 'Open a match report', matches.map((m) => ({ label: matchLabel(m), value: m.match_id }))),
-      row(button(`session:older:${session.id}`, '◀ Older', !older), button(`session:newer:${session.id}`, 'Newer ▶', !newer)),
+      select(`session:match:${sessionPlace(session.id, from)}`, 'Open a match report', matches.map((m) => ({ label: matchLabel(m), value: m.match_id }))),
+      row(
+        button(stepId('session', 'older', session.id, from), '◀ Older', !older), button(stepId('session', 'newer', session.id, from), 'Newer ▶', !newer),
+        ...backButtons(from),
+      ),
     ],
     allowedMentions: { parse: [] },
   };
@@ -62,7 +67,7 @@ export function sessionListReply(db, clubId, page) {
   });
   const components = [];
   if (shown.length) {
-    components.push(select('sessions:open', 'Open a session review', shown.map((s) => {
+    components.push(select(`sessions:open:${sessionsPlace(current)}`, 'Open a session review', shown.map((s) => {
       const { record, goals } = totals(s);
       return { label: `${started(s)} · ${record} · goals ${goals}`, value: s.id };
     })));
@@ -73,6 +78,7 @@ export function sessionListReply(db, clubId, page) {
     ));
   }
   return {
+    content: '',
     embeds: [{
       title: '🗓️ Sessions',
       description: lines.join('\n') || 'No matches saved yet.',

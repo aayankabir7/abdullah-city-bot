@@ -1,4 +1,4 @@
-import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
+import { ApplicationCommandOptionType, ComponentType, MessageFlags } from 'discord.js';
 import { EMBED } from './colors.js';
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
@@ -17,6 +17,7 @@ import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from 
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
+import { backButtons, button, matchesPlace, parsePlace, sessionPlace, sessionsPlace, stepId } from './nav.js';
 import { sessionReply, sessionListReply, latestSessionId } from './session-pages.js';
 import { endedReply, unreachableReply } from './endsession.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
@@ -133,7 +134,6 @@ export function matchChoiceName(m) {
 }
 
 const RESULT_NAME = { W: 'wins', D: 'draws', L: 'losses' };
-const button = (custom_id, label, disabled) => ({ type: ComponentType.Button, style: ButtonStyle.Secondary, custom_id, label, disabled });
 
 // Filters travel inside the button IDs, so paging works after a restart.
 const pageButtonId = (page, { result, opponent, type }) => `matches:page:${page}:${result ?? ''}:${opponent ?? ''}:${type ?? ''}`;
@@ -162,13 +162,14 @@ export function matchesPageMessage({ rows, total, page, pages }, { filters = {},
       ].join(' · '),
     },
   };
-  const message = { embeds: [embed], components: [] };
+  // The empty content clears a red card alert when coming back from a match.
+  const message = { content: '', embeds: [embed], components: [] };
   if (rows.length) {
     message.components.push({
       type: ComponentType.ActionRow,
       components: [{
         type: ComponentType.StringSelect,
-        custom_id: 'matches:open',
+        custom_id: `matches:open:${matchesPlace(page, filters)}`,
         placeholder: 'Open a match report',
         options: rows.map((m) => ({ label: matchChoiceName(m), value: m.match_id })),
       }],
@@ -250,14 +251,18 @@ export function updateMessage({ saved, posted = 0, errors = [] }) {
 
 // A match report with buttons to step through the others. The buttons name the
 // match they sit under, so they work after a restart and find newer matches.
-function matchReply(db, id) {
+// from is where it was opened (see nav.js), for the Back button.
+function matchReply(db, id, from = '') {
   const { older, newer } = neighbours(db, id);
   return {
     content: '', // clears a red card alert when stepping to another match
     ...buildMatchReport(getMatch(db, id, CLUB_ID), CLUB_ID),
     components: [{
       type: ComponentType.ActionRow,
-      components: [button(`match:older:${id}`, '◀ Older', !older), button(`match:newer:${id}`, 'Newer ▶', !newer)],
+      components: [
+        button(stepId('match', 'older', id, from), '◀ Older', !older), button(stepId('match', 'newer', id, from), 'Newer ▶', !newer),
+        ...backButtons(from),
+      ],
     }],
     allowedMentions: NO_PINGS,
   };
@@ -296,42 +301,51 @@ async function handleAutocomplete(interaction, db) {
 
 const EXPIRED = { match: '/match', matches: '/matches', session: '/session', sessions: '/sessions', endsession: '/endsession' };
 
-async function handleComponent(interaction, db, { sessionEnder }) {
-  const [kind, a, b, ...rest] = interaction.customId.split(':');
-  if (kind === 'matches' && a === 'page' && /^-?\d+$/.test(b)) {
+function placeMessage(db, place) {
+  if (place?.kind === 'matches') return historyMessage(db, place.page, place.filters);
+  if (place?.kind === 'sessions') return sessionListReply(db, CLUB_ID, place.page);
+  return place && sessionReply(db, CLUB_ID, place.id, { from: place.from });
+}
+
+// What a list, session or match button or dropdown turns its message into.
+// Null if it can't work any more.
+function nextMessage(db, [kind, a, b, ...rest], picked) {
+  const from = rest[0] ?? '';
+  const isStep = a === 'older' || a === 'newer';
+  const isPage = a === 'page' && /^-?\d+$/.test(b);
+  if (kind === 'back') return placeMessage(db, parsePlace(a));
+
+  if (kind === 'matches' && isPage) {
     const [result, opponent, type] = rest;
+    return historyMessage(db, Number(b), { result: result || null, opponent: opponent || null, type: type || null });
+  }
+  // Without b it's a list from before Back existed, with no record of its page and filters.
+  if (kind === 'matches' && a === 'open') return b && picked && getMatch(db, picked) ? matchReply(db, picked, b) : null;
+  if (kind === 'match' && isStep) return getMatch(db, b) ? matchReply(db, neighbours(db, b)[a] ?? b, from) : null;
+
+  if (kind === 'sessions' && isPage) return sessionListReply(db, CLUB_ID, Number(b));
+  // Before Back existed there was only one page of sessions.
+  if (kind === 'sessions' && a === 'open') return sessionReply(db, CLUB_ID, picked, { from: b ?? sessionsPlace(0) });
+  // Any match ID finds its session, so older dropdowns get a Back button too.
+  if (kind === 'session' && a === 'match') return picked && getMatch(db, picked) ? matchReply(db, picked, b ?? sessionPlace(picked)) : null;
+  if (kind === 'session' && isStep) return sessionReply(db, CLUB_ID, b, { step: a, from });
+  return null;
+}
+
+async function handleComponent(interaction, db, { sessionEnder }) {
+  const parts = interaction.customId.split(':');
+  const [kind, a, b, ...rest] = parts;
+  let message;
+  try {
+    message = nextMessage(db, parts, interaction.values?.[0]);
+  } catch (err) {
+    console.error(`${interaction.customId} failed: ${err.message}`);
+    return privately(interaction, 'Something went wrong opening that. Try again in a minute.');
+  }
+  if (message) {
+    // Edits the message for everyone instead of posting another one.
     await interaction.deferUpdate();
-    return interaction.editReply(historyMessage(db, Number(b), { result: result || null, opponent: opponent || null, type: type || null }));
-  }
-  if ((kind === 'matches' && a === 'open') || (kind === 'session' && a === 'match')) {
-    // Opened privately, so browsing doesn't fill the channel or replace the list.
-    const id = interaction.values?.[0];
-    if (id && getMatch(db, id)) {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      return interaction.editReply(matchReply(db, id));
-    }
-  }
-  if (kind === 'match' && (a === 'older' || a === 'newer') && getMatch(db, b)) {
-    await interaction.deferUpdate();
-    return interaction.editReply(matchReply(db, neighbours(db, b)[a] ?? b));
-  }
-  if (kind === 'session' && (a === 'older' || a === 'newer')) {
-    const message = sessionReply(db, CLUB_ID, b, a);
-    if (message) {
-      await interaction.deferUpdate();
-      return interaction.editReply(message);
-    }
-  }
-  if (kind === 'sessions' && a === 'page' && /^-?\d+$/.test(b)) {
-    await interaction.deferUpdate();
-    return interaction.editReply(sessionListReply(db, CLUB_ID, Number(b)));
-  }
-  if (kind === 'sessions' && a === 'open') {
-    const message = sessionReply(db, CLUB_ID, interaction.values?.[0]);
-    if (message) {
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-      return interaction.editReply(message);
-    }
+    return interaction.editReply(message);
   }
   if (kind === 'endsession' && a === 'anyway') {
     if (!sessionEnder) return privately(interaction, 'Still starting up. Try again in a moment.');
@@ -346,7 +360,8 @@ async function handleComponent(interaction, db, { sessionEnder }) {
     return interaction.update(tonightMessage(pollState(db, a)));
   }
   // Anything left is from an old version of the bot or a match that's gone.
-  return privately(interaction, `This one doesn't work any more. Run ${EXPIRED[kind] ?? 'the command'} again.`);
+  const command = kind === 'back' ? parsePlace(a)?.kind : kind;
+  return privately(interaction, `This one doesn't work any more. Run ${EXPIRED[command] ?? 'the command'} again.`);
 }
 
 // services: season (cached EA season stats), update (runs a check and posts,
@@ -374,10 +389,12 @@ export async function handleInteraction(interaction, db, {
       const typed = interaction.options.getString('opponent');
       const club = typed ? findOpponent(db, CLUB_ID, typed) : null;
       if (typed && !club) return privately(interaction, `We have no saved match against "${esc(typed)}". Pick a club from the list.`);
-      await interaction.deferReply();
-      return interaction.editReply(historyMessage(db, 0, {
+      const message = historyMessage(db, 0, {
         result: interaction.options.getString('result'), opponent: club?.clubId ?? null, type: interaction.options.getString('type'),
-      }));
+      });
+      if (!message.components.length) return privately(interaction, 'No saved matches fit those filters.');
+      await interaction.deferReply();
+      return interaction.editReply(message);
     }
     case 'opponent': {
       const typed = interaction.options.getString('club', true);
