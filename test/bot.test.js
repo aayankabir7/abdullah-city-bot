@@ -165,7 +165,7 @@ test('a failed Discord send is retried on the next check', async () => {
 // --- slash commands ---
 
 test('slash commands are registered', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'leaderboard', 'season', 'update', 'tonight']);
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'leaderboard', 'season', 'update', 'session', 'sessions', 'endsession', 'tonight']);
 });
 
 test('/form skips matches the player did not play and ignores case', async () => {

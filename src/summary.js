@@ -27,16 +27,16 @@ export const MAX_POINTS = 2;
 export const FULL_MATCH_SHARE = 0.9;
 
 const NUMBER = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-const inWords = (count) => NUMBER[count] ?? String(count);
-const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
-const joinList = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+export const inWords = (count) => NUMBER[count] ?? String(count);
+export const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
+export const joinList = (items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const sum = (rows, key) => rows.reduce((total, row) => total + n(row[key]), 0);
 const nameOf = (p) => esc(displayName(p.player_name));
 
 export const fullTime = (players) => Math.max(0, ...players.map((p) => n(p.seconds_played)));
 export const leftEarly = (p, fullSeconds) => !p.did_not_play && n(p.seconds_played) < FULL_MATCH_SHARE * fullSeconds;
-const statsMissing = (p) => ['goals', 'assists', 'shots', 'pass_attempts', 'tackle_attempts', 'saves'].every((key) => !n(p[key]));
+export const statsMissing = (p) => ['goals', 'assists', 'shots', 'pass_attempts', 'tackle_attempts', 'saves'].every((key) => !n(p[key]));
 
 const historyKey = (p) => `${p.player_id}:${p.pos}`;
 
@@ -96,7 +96,7 @@ export function replaySummaries(orderedMatches, clubId, matchId = null) {
   return matchId === null ? summaries : null;
 }
 
-function teamFacts({ clubs, players }, clubId) {
+export function teamFacts({ clubs, players }, clubId) {
   const us = clubs.find((c) => c.club_id === clubId);
   const them = clubs.find((c) => c.club_id !== clubId);
   const squad = players.filter((p) => p.club_id === clubId);

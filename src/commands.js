@@ -15,6 +15,8 @@ import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from 
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
 import { createCooldown } from './runner.js';
+import { sessionReply, sessionListReply, latestSessionId } from './session-pages.js';
+import { endedReply, unreachableReply } from './endsession.js';
 import { STATUSES, parseTonightTime, createPoll, setResponse, pollState, tonightMessage, displayName } from './tonight.js';
 
 const defaultSeason = createSeasonCache();
@@ -97,6 +99,9 @@ export const COMMANDS = [
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
   { name: 'update', description: 'Check EA for new matches now' },
+  { name: 'session', description: 'Full review of the latest session' },
+  { name: 'sessions', description: 'List every session and open any review' },
+  { name: 'endsession', description: 'End the current session now and post its recap' },
   {
     name: 'tonight',
     description: "Ask who's playing tonight",
@@ -283,16 +288,16 @@ async function handleAutocomplete(interaction, db) {
   return interaction.respond(playerChoices(db, typed));
 }
 
-const EXPIRED = { match: '/match', matches: '/matches' };
+const EXPIRED = { match: '/match', matches: '/matches', session: '/session', sessions: '/sessions', endsession: '/endsession' };
 
-async function handleComponent(interaction, db) {
+async function handleComponent(interaction, db, { sessionEnder }) {
   const [kind, a, b, ...rest] = interaction.customId.split(':');
   if (kind === 'matches' && a === 'page' && /^-?\d+$/.test(b)) {
     const [result, opponent, type] = rest;
     await interaction.deferUpdate();
     return interaction.editReply(historyMessage(db, Number(b), { result: result || null, opponent: opponent || null, type: type || null }));
   }
-  if (kind === 'matches' && a === 'open') {
+  if ((kind === 'matches' && a === 'open') || (kind === 'session' && a === 'match')) {
     // Opened privately, so browsing doesn't fill the channel or replace the list.
     const id = interaction.values?.[0];
     if (id && getMatch(db, id)) {
@@ -303,6 +308,29 @@ async function handleComponent(interaction, db) {
   if (kind === 'match' && (a === 'older' || a === 'newer') && getMatch(db, b)) {
     await interaction.deferUpdate();
     return interaction.editReply(matchReply(db, neighbours(db, b)[a] ?? b));
+  }
+  if (kind === 'session' && (a === 'older' || a === 'newer')) {
+    const message = sessionReply(db, CLUB_ID, b, a);
+    if (message) {
+      await interaction.deferUpdate();
+      return interaction.editReply(message);
+    }
+  }
+  if (kind === 'sessions' && a === 'page' && /^-?\d+$/.test(b)) {
+    await interaction.deferUpdate();
+    return interaction.editReply(sessionListReply(db, CLUB_ID, Number(b)));
+  }
+  if (kind === 'sessions' && a === 'open') {
+    const message = sessionReply(db, CLUB_ID, interaction.values?.[0]);
+    if (message) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      return interaction.editReply(message);
+    }
+  }
+  if (kind === 'endsession' && a === 'anyway') {
+    if (!sessionEnder) return privately(interaction, 'Still starting up. Try again in a moment.');
+    await interaction.deferUpdate();
+    return interaction.editReply(endedReply(await sessionEnder.endAnyway(b, Number(rest[0]))));
   }
   if (kind === 'tonight' && STATUSES[b]) {
     if (!pollState(db, a)) {
@@ -317,12 +345,12 @@ async function handleComponent(interaction, db) {
 
 // services: season (cached EA season stats), update (runs a check and posts,
 // resolves to { saved, posted, errors }) and updateCooldown. The bot passes
-// these in; tests pass fakes.
+// sessionEnder (from endsession.js) in too; tests pass fakes.
 export async function handleInteraction(interaction, db, {
-  season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown,
+  season = defaultSeason, update = null, updateCooldown = defaultUpdateCooldown, sessionEnder = null,
 } = {}) {
   if (interaction.isAutocomplete()) return handleAutocomplete(interaction, db);
-  if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db);
+  if (interaction.isButton?.() || interaction.isStringSelectMenu?.()) return handleComponent(interaction, db, { sessionEnder });
   if (!interaction.isChatInputCommand()) return;
 
   switch (interaction.commandName) {
@@ -407,6 +435,29 @@ export async function handleInteraction(interaction, db, {
       } catch (err) {
         console.error(`/season: ${err.message}`);
         return interaction.editReply({ content: "Couldn't reach EA for season stats. Try again in a few minutes." });
+      }
+    }
+    case 'session': {
+      const id = latestSessionId(db, CLUB_ID);
+      if (!id) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply(sessionReply(db, CLUB_ID, id));
+    }
+    case 'sessions': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply(sessionListReply(db, CLUB_ID, 0));
+    }
+    case 'endsession': {
+      if (!sessionEnder) return privately(interaction, 'Still starting up. Try again in a moment.');
+      // Only the recap goes in the channel.
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        const outcome = await sessionEnder.end();
+        return await interaction.editReply(outcome.status === 'unreachable' ? unreachableReply(outcome) : endedReply(outcome));
+      } catch (err) {
+        console.error(`/endsession: ${err.message}`);
+        return interaction.editReply({ content: 'Something went wrong while ending the session. Try again in a minute.' });
       }
     }
     case 'tonight': {

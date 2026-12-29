@@ -199,7 +199,7 @@ const version = (db) => db.prepare('PRAGMA user_version').get().user_version;
 function oldDatabase(path) {
   loadDb(path).close();
   const db = new DatabaseSync(path);
-  db.exec('DROP TABLE season_stats; DROP TABLE club_record; PRAGMA user_version = 0');
+  db.exec('DROP TABLE season_stats; DROP TABLE club_record; DROP TABLE session_ends; DROP TABLE recap_messages; PRAGMA user_version = 0');
   db.close();
 }
 
@@ -210,7 +210,7 @@ test('an existing database is backed up once, then updated without losing anythi
     const backupDir = join(dir, 'saved');
     oldDatabase(path);
     const store = openDb(path, { backupDir, log: () => {} });
-    assert.equal(version(store.db), 2);
+    assert.equal(version(store.db), 3);
     assert.equal(savedSeason(store.db), null);
     const count = store.db.prepare('SELECT COUNT(*) AS n FROM matches').get().n;
 

@@ -9,8 +9,8 @@ import { getMeta } from './db.js';
 import { n, resultOf } from './format.js';
 import { displayName, shirtNumber } from './players.js';
 import { recentMatches } from './queries.js';
-import { latestSession, RECAP_DELAY_MS } from './recap.js';
 import { savedSeason } from './season.js';
+import { latestSession, isOver } from './sessions.js';
 
 const MAX_MATCHES = 10;
 const MAX_SQUAD = 9;
@@ -84,18 +84,18 @@ function leader(players, stat) {
   return best?.value ? { name: best.name, value: best.value } : { name: '', value: 0 };
 }
 
-function sessionFeed(db, clubId, checkedAt) {
+function sessionFeed(db, clubId) {
   const session = latestSession(db, clubId);
-  if (!session.length) return null;
-  const players = session.flatMap((m) => ourPlayers(db, clubId, m.match_id)).filter((p) => !p.did_not_play);
+  if (!session) return null;
+  const { matches } = session;
+  const players = matches.flatMap((m) => ourPlayers(db, clubId, m.match_id)).filter((p) => !p.did_not_play);
   return {
-    // The first match never changes as more are played.
-    id: `s${session[0].match_id}`,
-    // Like the recap, wait for a check made after the gap has passed. Going by
-    // the time alone could end a session whose next match isn't saved yet.
-    over: checkedAt * 1000 >= session.at(-1).timestamp * 1000 + RECAP_DELAY_MS,
-    played: session.length,
-    ...record(session),
+    // Stays the same as more are played. The clock shows each ID's recap once,
+    // so a session that reopens gets a new one.
+    id: `s${session.endId}`,
+    over: isOver(db, session),
+    played: matches.length,
+    ...record(matches),
     topGoals: leader(players, 'goals'),
     topAssists: leader(players, 'assists'),
     topMotm: leader(players, 'mom'),
@@ -110,7 +110,7 @@ export function clockFeed(db, clubId = CLUB_ID) {
     club: clubFeed(db, clubId),
     matches: recentMatches(db, clubId, MAX_MATCHES).map((m) => matchFeed(db, clubId, m)),
     squad: squadFeed(db),
-    session: sessionFeed(db, clubId, checkedAt),
+    session: sessionFeed(db, clubId),
   };
 }
 

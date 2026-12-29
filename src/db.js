@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS meta (
   value TEXT
 );
 
--- One row per session recap posted, keyed by the session's first match.
+-- One row per session recap posted, keyed by the session's ID, with "-2" and
+-- so on added when a session that reopened ends again.
 CREATE TABLE IF NOT EXISTS session_recaps (
   first_match_id TEXT PRIMARY KEY,
   last_match_id  TEXT NOT NULL,
@@ -138,6 +139,22 @@ const MIGRATIONS = [
     goals_for     INTEGER NOT NULL,
     goals_against INTEGER NOT NULL,
     fetched_at    INTEGER NOT NULL
+  )`,
+  // 3: every time a session ended, and the recap messages posted, so they can
+  // be edited. A session that reopens ends again with "-2" on its end_id.
+  // match_ids is what the message covers, comma-separated. continued is 1 once
+  // the message has been cut down because the session reopened.
+  `CREATE TABLE session_ends (
+    end_id     TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    ended_at   INTEGER NOT NULL,
+    manual     INTEGER NOT NULL
+  );
+  CREATE TABLE recap_messages (
+    end_id     TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    match_ids  TEXT NOT NULL,
+    continued  INTEGER NOT NULL DEFAULT 0
   )`,
 ];
 

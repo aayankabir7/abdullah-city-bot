@@ -133,11 +133,11 @@ test('updating a live database backs it up first and keeps everything', () => {
     const old = loadDb(path);
     saveSeason(old.db, { members: parseMemberStats(memberFixture), fetchedAt: 1 });
     old.markAllPosted();
-    old.db.exec('DROP TABLE club_record; PRAGMA user_version = 1');
+    old.db.exec('DROP TABLE club_record; DROP TABLE session_ends; DROP TABLE recap_messages; PRAGMA user_version = 1');
     old.close();
 
     const store = openDb(path, { backupDir, log: () => {} });
-    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 2);
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, 3);
     assert.equal(savedClubRecord(store.db), null);
     assert.ok(savedSeason(store.db).members.length);
     assert.deepEqual(store.unpostedMatchIds(), [], 'nothing becomes unposted');
