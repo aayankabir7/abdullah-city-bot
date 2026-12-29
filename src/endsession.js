@@ -1,6 +1,7 @@
 // /endsession: ends the open session by hand and posts its recap.
 import { ButtonStyle, ComponentType } from 'discord.js';
 import { esc, resultOf, fmtDayTime, fromEpoch, zoneName } from './format.js';
+import { withHelpFooter } from './footer.js';
 import { latestSession, isOver, saveEnd, endOf } from './sessions.js';
 import { joinList, plural } from './summary.js';
 
@@ -77,7 +78,7 @@ export function endedReply({ status, session, last, recap, channelId, maybePlayi
     failed: "The recap couldn't be posted. The bot will try again after its next check.",
   }[recap]}`];
   if (maybePlaying) lines.push("If a match is in progress, it'll be added to this session and the recap when EA posts it.");
-  return reply(lines.join('\n'));
+  return withHelpFooter(reply(lines.join('\n'))); // private, but not an error
 }
 
 export function unreachableReply({ session, failed }) {

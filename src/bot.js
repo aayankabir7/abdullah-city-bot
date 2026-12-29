@@ -10,7 +10,8 @@ import { openDb } from './db.js';
 import { startPolling } from './poller.js';
 import { createCheckRunner } from './runner.js';
 import { createClient, readDiscordConfig } from './client.js';
-import { COMMANDS, handleInteraction } from './commands.js';
+import { DISCORD_COMMANDS, handleInteraction } from './commands.js';
+import { footedChannel } from './footer.js';
 import { afterCheck } from './notify.js';
 import { startClockFeed } from './clock.js';
 import { createClubUpdater } from './club.js';
@@ -73,11 +74,12 @@ client.on(Events.InteractionCreate, (interaction) => {
 client.once(Events.ClientReady, async (ready) => {
   try {
     console.log(`logged in as ${ready.user.tag}`);
-    await ready.application.commands.set(COMMANDS, config.guildId);
-    const channel = await ready.channels.fetch(config.channelId);
-    if (!channel?.isTextBased() || channel.guildId !== config.guildId) {
+    await ready.application.commands.set(DISCORD_COMMANDS, config.guildId);
+    const found = await ready.channels.fetch(config.channelId);
+    if (!found?.isTextBased() || found.guildId !== config.guildId) {
       throw new Error('CHANNEL_ID is not a text channel in the GUILD_ID server');
     }
+    const channel = footedChannel(found);
     const club = createClubUpdater(store.db);
     club.refresh();
     // The recapper runs a fresh check when a recap comes due, so it needs runCheck.

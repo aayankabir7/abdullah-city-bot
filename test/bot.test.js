@@ -165,7 +165,7 @@ test('a failed Discord send is retried on the next check', async () => {
 // --- slash commands ---
 
 test('slash commands are registered', () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'grades', 'leaderboard', 'season', 'update', 'session', 'sessions', 'endsession', 'tonight']);
+  assert.deepEqual(COMMANDS.map((c) => c.name), ['match', 'matches', 'opponent', 'form', 'graph', 'lineups', 'card', 'grades', 'leaderboard', 'season', 'update', 'session', 'sessions', 'endsession', 'tonight', 'help']);
 });
 
 test('/form skips matches the player did not play and ignores case', async () => {
@@ -246,7 +246,7 @@ test('/leaderboard footer says how many matches it is based on and since when', 
   const i = fakeInteraction({ command: 'leaderboard' });
   await handleInteraction(i, store.db);
   // Earliest fixture match was played 2026-12-24 06:32 UTC, 12:32 AM Central.
-  assert.equal(i.replies[0].embeds[0].footer.text, 'Based on 10 matches saved since Dec 24, 2026');
+  assert.equal(i.replies[0].embeds[0].footer.text, 'Based on 10 matches saved since Dec 24, 2026 · Type /help for all commands');
   store.close();
 });
 
@@ -270,7 +270,7 @@ test('/season says so when EA cannot be reached', async () => {
   } finally {
     console.error = quietError;
   }
-  assert.equal(i.replies[0].content, "Couldn't reach EA for season stats. Try again in a few minutes.");
+  assert.equal(i.replies[0].content, "Couldn't reach EA for season stats. Try again in a few minutes.\n-# Type /help for all commands");
   store.close();
 });
 

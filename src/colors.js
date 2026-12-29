@@ -30,4 +30,5 @@ export const EMBED = {
   tonight: edge('#5865F2'),
   opponent: edge(WHITE),
   milestone: edge(WHITE),
+  help: edge('#5865F2'),
 };

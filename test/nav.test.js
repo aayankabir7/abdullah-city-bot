@@ -15,7 +15,7 @@ const parts = (message) => message.components.flatMap((row) => row.components);
 const byLabel = (message, label) => parts(message).find((c) => c.label?.includes(label));
 const menuOf = (message) => parts(message).find((c) => c.options);
 const footer = (message) => message.embeds[0].footer.text;
-const matchId = (message) => footer(message).split(' · ').at(-1);
+const matchId = (message) => footer(message).split(' · ').at(-2); // before the /help reminder
 
 // One channel message that anyone can click. Each click is made by someone
 // else, and must edit this message without sending or hiding anything.
