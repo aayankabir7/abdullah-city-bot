@@ -7,7 +7,7 @@ Discord bot for the Abdullah City EA FC Pro Clubs team. It checks EA every 30 mi
 | Command | What it does |
 |---|---|
 | `/match [opponent]` | Latest match report, with Older and Newer buttons. With a club, jumps to our last match against them. |
-| `/matches [result] [opponent] [type]` | Every saved match, 10 per page. The dropdown opens any report, visible only to you. |
+| `/matches [result] [opponent] [type]` | Every saved match, 10 per page. The dropdown opens any report in the same message, with a Back button to the same page and filters. |
 | `/opponent <club>` | Our record, goals, past meetings and top scorer against a club. |
 | `/form <player>` | A player's last 5 matches. |
 | `/graph <who> [range]` | Line graph of match ratings for a player or `team`. Last 20 matches, or all. |
@@ -17,12 +17,12 @@ Discord bot for the Abdullah City EA FC Pro Clubs team. It checks EA every 30 mi
 | `/leaderboard` | Players ranked by average rating in saved matches. |
 | `/season` | Everyone's season totals from EA. |
 | `/update` | Checks EA for new matches now (once a minute at most). |
-| `/session` | Full review of the latest session, with Older and Newer buttons and a dropdown for its matches. |
-| `/sessions` | Every session, newest first, 10 per page. The dropdown opens any review, visible only to you. |
+| `/session` | Full review of the latest session, with Older and Newer buttons and a dropdown that opens its matches in the same message. Back returns to the session. |
+| `/sessions` | Every session, newest first, 10 per page. The dropdown opens any review in the same message, with a Back button to the same page. |
 | `/endsession` | Checks EA, ends the current session and posts its recap. Only you see the reply. |
 | `/tonight [time]` | Asks who's playing, with In, Late and Out buttons. |
 
-Only `/season`, `/update` and `/endsession` contact EA. Everything else reads the saved database. Buttons and dropdowns keep working after a restart; any that can't will say to run the command again.
+Only `/season`, `/update` and `/endsession` contact EA. Everything else reads the saved database. Anyone in the channel can use the buttons and dropdowns, and everyone sees the result. They keep working after a restart; any that can't will say to run the command again.
 
 The bot also posts session recaps and milestones by itself.
 

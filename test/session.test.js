@@ -438,7 +438,7 @@ test('/session opens the latest, and Older and Newer step through them', async (
   bot.store.close();
 });
 
-test('/sessions lists newest first, and opening one is private', async () => {
+test('/sessions lists newest first, and opening one edits the same message', async () => {
   const bot = setup({ matches: threeSessions() });
   const list = (await bot.run(fakeInteraction({ command: 'sessions' }))).replies[0];
   const lines = list.embeds[0].description.split('\n');
@@ -449,13 +449,13 @@ test('/sessions lists newest first, and opening one is private', async () => {
   assert.deepEqual(menu.options.map((o) => o.value), ['c1', 'b1', 'a1']);
 
   const opened = await bot.pick(menu.custom_id, 'a1');
-  assert.equal(opened.deferOptions.flags, MessageFlags.Ephemeral);
+  assert.deepEqual([opened.deferred, opened.deferOptions], [true, undefined]);
   assert.equal(title(opened.replies[0]), '📋 Session review · 2 matches');
 
   const matchMenu = opened.replies[0].components[0].components[0];
   assert.deepEqual(matchMenu.options.map((o) => o.label), ['D 1-1 vs Calm Down, Jan 13', 'W 8-3 vs El Nadaplete CF, Jan 13']);
   const report = await bot.pick(matchMenu.custom_id, 'a2');
-  assert.equal(report.deferOptions.flags, MessageFlags.Ephemeral);
+  assert.deepEqual([report.deferred, report.deferOptions], [true, undefined]);
   assert.match(title(report.replies[0]), /8–3 vs El Nadaplete CF/);
   bot.store.close();
 });

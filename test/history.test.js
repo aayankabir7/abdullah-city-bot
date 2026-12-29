@@ -43,7 +43,7 @@ const run = async (store, spec) => {
 };
 const lines = (reply) => reply.embeds[0].description.split('\n');
 const component = (reply, label) => reply.components.flatMap((r) => r.components).find((c) => c.label === label);
-const dropdown = (reply) => reply.components.flatMap((r) => r.components).find((c) => c.custom_id === 'matches:open');
+const dropdown = (reply) => reply.components.flatMap((r) => r.components).find((c) => c.custom_id.startsWith('matches:open:'));
 const footerId = (reply) => reply.embeds[0].footer.text.split(' · ').at(-1);
 const changed = (id, matchId, daysAgo, edit) => {
   const raw = structuredClone(fixture.find((m) => m.matchId === id));
@@ -93,8 +93,8 @@ test('/matches filters by result, club and type, alone or together', async () =>
   assert.equal(reply.embeds[0].title, '🗂️ Match history · draws · league · vs Calm Down');
   assert.match(reply.embeds[0].footer.text, /1 of 10 matches/);
   const { reply: none } = await run(store, { command: 'matches', options: { type: 'friendlyMatch' } });
-  assert.equal(none.embeds[0].description, 'No saved matches fit those filters.');
-  assert.deepEqual(none.components, [], 'an empty dropdown would be rejected by Discord');
+  assert.equal(none.content, 'No saved matches fit those filters.');
+  assert.equal(none.flags, MessageFlags.Ephemeral);
   store.close();
 });
 
@@ -118,10 +118,10 @@ test('page buttons from before v2 still work', async () => {
   store.close();
 });
 
-test('the dropdown opens the full report privately', async () => {
+test('the dropdown opens the full report in the same message', async () => {
   const store = loadDb();
-  const { i, reply } = await run(store, { select: { id: 'matches:open', values: [NORMAL_WIN] } });
-  assert.equal(i.deferOptions.flags, MessageFlags.Ephemeral);
+  const { i, reply } = await run(store, { select: { id: 'matches:open:m0,,,', values: [NORMAL_WIN] } });
+  assert.equal(i.deferOptions, undefined, 'an edit, not a new reply');
   assert.equal(footerId(reply), NORMAL_WIN);
   assert.equal(reply.embeds[0].description, report(store, NORMAL_WIN).embeds[0].description, 'same summary as the match report');
   store.close();
@@ -165,7 +165,7 @@ test('matches with the same timestamp are both reachable', () => {
 test('stepping away from a red card match clears its alert', async () => {
   const store = loadDb();
   const red = store.db.prepare('SELECT match_id FROM player_stats WHERE red_cards > 0').get().match_id;
-  assert.match((await run(store, { select: { id: 'matches:open', values: [red] } })).reply.content, /🟥/);
+  assert.match((await run(store, { select: { id: 'matches:open:m0,,,', values: [red] } })).reply.content, /🟥/);
   const { reply } = await run(store, { button: `match:newer:${red}` });
   assert.equal(reply.content, '');
   store.close();
