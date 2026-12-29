@@ -3,7 +3,7 @@ import { EMBED } from './colors.js';
 import { CLUB_ID, UPDATE_COOLDOWN_MS } from './config.js';
 import {
   getMatch, latestMatchId, playerForm, playerNames, leaderboard, savedMatchSummary, matchPage, neighbours, opponentClubs,
-  findOpponent, playerId,
+  findOpponent, playerId, allMatches,
   LEADERBOARD_MIN_APPS,
 } from './queries.js';
 import { buildMatchReport } from './report.js';
@@ -11,6 +11,8 @@ import { opponentRecord, opponentEmbed } from './opponent.js';
 import { ratingGraph, DEFAULT_RANGE, TEAM } from './graph.js';
 import { buildCard, drawCard, cardText } from './card.js';
 import { lineupStats, lineupsMessage } from './lineups.js';
+import { gradeTable, gradesEmbed } from './grades.js';
+import { averageLetter, MIN_GRADED } from './grade.js';
 import { resultOf, esc, fmtDay, fmtDate, fmtDayTime, fromEpoch, zoneName } from './format.js';
 import { displayName as playerName, gamertagOf } from './players.js';
 import { createSeasonCache, seasonEmbed, savedSeason } from './season.js';
@@ -96,6 +98,7 @@ export const COMMANDS = [
     description: 'Player card from the whole season',
     options: [{ type: ApplicationCommandOptionType.String, name: 'player', description: 'Name or gamertag', required: true, autocomplete: true }],
   },
+  { name: 'grades', description: "Everyone's average match grade, and how grades work" },
   { name: 'leaderboard', description: 'Club leaderboard by average rating' },
   { name: 'season', description: "Every player's full season stats from EA" },
   { name: 'update', description: 'Check EA for new matches now' },
@@ -196,14 +199,17 @@ export function formEmbed({ playerName: tag, matches }) {
     const r = resultOf(m);
     const extras = [m.goals && `${m.goals}G`, m.assists && `${m.assists}A`, m.mom && '🏅', m.red_cards && '🟥']
       .filter(Boolean).join(' ');
-    return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.rating?.toFixed(1) ?? '–'}\`${extras ? ` · ${extras}` : ''}`;
+    return `\`${fmtDay(fromEpoch(m.timestamp))}\` **${r}** ${m.goals_for}–${m.goals_against} vs ${esc(m.opponent)}${m.forfeit ? ' (forfeit)' : ''} · \`${m.grade.letter ?? '–'}\` (EA ${m.rating?.toFixed(1) ?? '–'}${m.grade.none && !m.forfeit ? `, ${m.grade.none}` : ''})${extras ? ` · ${extras}` : ''}`;
   });
+  const graded = matches.filter((m) => m.grade.letter);
+  const average = graded.length >= MIN_GRADED ? averageLetter(graded.reduce((sum, m) => sum + m.grade.points, 0) / graded.length) : `Needs ${MIN_GRADED} graded matches`;
   return {
     title: `Form: ${esc(playerName(tag))} (last ${matches.length})`,
     description: `${matches.map(resultOf).join(' ')}\n\n${lines.join('\n')}`,
     color: EMBED.matches,
     fields: [
-      { name: 'Avg rating', value: avg(matches, 'rating').toFixed(2), inline: true },
+      { name: 'Average grade', value: average, inline: true },
+      { name: 'EA average', value: avg(matches, 'rating').toFixed(2), inline: true },
       { name: 'Goals', value: String(matches.reduce((s, m) => s + (m.goals ?? 0), 0)), inline: true },
       { name: 'Assists', value: String(matches.reduce((s, m) => s + (m.assists ?? 0), 0)), inline: true },
     ],
@@ -421,6 +427,11 @@ export async function handleInteraction(interaction, db, {
       return interaction.editReply({
         files: [{ attachment: drawCard(card, new Date(saved.fetchedAt)), name: 'card.png', description: cardText(card) }], allowedMentions: NO_PINGS,
       });
+    }
+    case 'grades': {
+      if (!latestMatchId(db)) return privately(interaction, 'No matches saved yet.');
+      await interaction.deferReply();
+      return interaction.editReply({ embeds: [gradesEmbed(gradeTable(allMatches(db), CLUB_ID), savedMatchSummary(db))], allowedMentions: NO_PINGS });
     }
     case 'leaderboard': {
       const rows = leaderboard(db, CLUB_ID);

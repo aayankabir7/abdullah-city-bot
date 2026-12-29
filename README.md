@@ -13,6 +13,7 @@ Discord bot for the Abdullah City EA FC Pro Clubs team. It checks EA every 30 mi
 | `/graph <who> [range]` | Line graph of match ratings for a player or `team`. Last 20 matches, or all. |
 | `/lineups [forfeits]` | Record for each exact group and each pair of players. Forfeits are left out by default. |
 | `/card <player>` | Player card from the whole season. |
+| `/grades` | Everyone's average match grade, how many of each letter, and how grades work. |
 | `/leaderboard` | Players ranked by average rating in saved matches. |
 | `/season` | Everyone's season totals from EA. |
 | `/update` | Checks EA for new matches now (once a minute at most). |
@@ -70,13 +71,30 @@ Summaries come from fixed rules in `src/summary.js`, with the wordings in `src/p
 
 - EA's stats cover human players only. Teams are compared only when their human counts are equal or one apart.
 - EA doesn't report chances created, passes received, or when goals and cards happened. Guesses say "likely" or "looks like". If anyone's stats are missing or a goal has no scorer, nothing is said about service or chances.
-- A player is compared with their own average once they have 5 earlier matches in that position. Forfeits and early exits don't count towards it.
+- Each line starts with our grade, then EA's rating. If they're a full grade apart, the line says why.
+- A player's grade is compared with their own average once they have 5 earlier matches in that position. Forfeits and early exits don't count towards it.
 - Forfeits get one line plus who played. Nobody is judged on a match they left early.
 - No wording is reused from the previous 3 reports.
 
 `node scripts/preview.js 5` prints the last 5 summaries without touching Discord or EA.
 
 EA's `match_event_aggregate` fields aren't used. They hold unlabelled event codes, and none of them matched a known stat every time.
+
+## Match grades
+
+Every match gets a grade from S to D, compared with others in the same position. B is a normal game. The rules are in `src/grade.js`.
+
+| Position | Weights |
+|---|---|
+| FWD | Goals 35, assists 20, finishing 20, EA rating 25 |
+| MID | Assists 25, passing 28, tackles 22, EA rating 25, plus a bonus per goal |
+
+- Finishing is goals compared with what that many shots usually bring.
+- A forward with no goal, 0-1 shots and 5 or fewer team shots isn't marked down for it, and EA's rating is compared with other scoreless forwards.
+- A red card costs one grade. Forfeits, early exits and missing stats get none, and neither do defenders or goalkeepers until there are enough saved to compare with.
+- Averages need 3 graded matches and get a plus or minus.
+
+The averages and cutoffs are locked in `config/grade-v1.json`, so old grades never change by themselves. To recalculate, run `node scripts/grade-calibrate.js 2`, point `GRADE_FILE` in `src/grade.js` at the new file and update the hashes in `test/grade.test.js`.
 
 ## Sessions
 
@@ -88,11 +106,12 @@ A session ends after an hour without a match, or with `/endsession`. If another 
 
 Reviews come from fixed rules in `src/review.js`, with the wordings in `src/review-phrases.js`.
 
-- Forfeits count in the record, streaks, goals and assists. They never count in ratings, trends, patterns or the best and worst result. Early exits and wiped stats aren't rated either.
-- A player's usual is the average from earlier sessions at the same position, after 5 matches there. Otherwise it's the average across all positions, shown as "his usual", after 5 matches in total.
+- Forfeits count in the record, streaks, goals and assists. They never count in grades, EA averages, trends, patterns or the best and worst result. Early exits and wiped stats aren't graded either.
+- A player's average grade needs 3 graded matches in the session. Otherwise only the EA average is shown.
+- A player's usual is the average grade from earlier sessions at the same position, after 5 matches there. Otherwise it's the average across all positions, shown as "his usual", after 5 matches in total.
 - Someone who played several positions is compared with the usual in each, weighted by matches, if there are 5 earlier matches in every one.
-- Getting better or worse compares the first and second half of a player's full matches. It needs 4 of them and a change of 0.8; otherwise nothing is said.
-- A standout is named if they had at least 8 goals and assists, 1.5 a match, and 1.5 times anyone else's, or an average rating a full point clear.
+- Getting better or worse compares the first and second half of a player's graded matches. It needs 4 of them and a change of 0.8 of a grade; otherwise nothing is said.
+- A standout is named if they had at least 8 goals and assists, 1.5 a match, and 1.5 times anyone else's, or an average a full grade clear.
 
 `node scripts/preview-sessions.js 3` prints the last 3 reviews without touching Discord or EA.
 

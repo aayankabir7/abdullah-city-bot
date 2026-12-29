@@ -36,7 +36,7 @@ test('a session is the latest run of matches with breaks of 3 hours at most', ()
   store.close();
 });
 
-test('the recap has record, goals, best average rating without forfeits, and top scorer', () => {
+test('the recap has record, goals, best average grade, and top scorer', () => {
   const store = loadDb(':memory:', [at(DRAW, T - 50 * 60), at(NORMAL_WIN, T - 20 * 60), at(FORFEIT_LOSS, T)]);
   const embed = buildSessionEmbed(store.db, CLUB, latestSession(store.db, CLUB));
   const f = (name) => embed.fields.find((x) => x.name === name).value;
@@ -44,10 +44,11 @@ test('the recap has record, goals, best average rating without forfeits, and top
   assert.equal(embed.title, '📋 Session recap · 3 matches');
   assert.equal(f('Record'), '1W 1D 1L');
   assert.equal(f('Goals'), '9 for, 8 against'); // 1–1, 8–3, 0–4
-  // Ratings only from the draw and the 8–3 (forfeit left out); itzUzy had 8.5 and 10.0.
-  assert.equal(f('Best avg rating'), 'U. Tickletop · 9.3 over 2 matches');
+  // Only the draw and the 8–3 count (forfeit left out), too few for an average grade.
+  assert.equal(f('Best average grade'), 'Nobody has 3 graded matches');
+  assert.match(embed.description, /`EA 9\.3` \*\*U\. Tickletop\*\*:/);
   assert.equal(f('Top scorer'), 'AK7 · 4 goals');
-  assert.equal(embed.footer.text, 'Ratings leave out 1 forfeit');
+  assert.equal(embed.footer.text, 'Grades and EA averages leave out 1 forfeit');
   assert.ok(embed.description.startsWith('Jan 15, 1:10 AM to Jan 15, 2:00 AM CST'), embed.description);
   store.close();
 });

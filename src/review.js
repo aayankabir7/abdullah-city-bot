@@ -5,31 +5,33 @@ import { esc, n, resultOf, POS } from './format.js';
 import { displayName } from './players.js';
 import { createPhrasebook } from './phrases.js';
 import { REVIEW_PHRASES } from './review-phrases.js';
-import { MIN_HISTORY, MAX_POINTS, fullTime, leftEarly, statsMissing, teamFacts, inWords, joinList, plural } from './summary.js';
+import { fullTime, leftEarly, statsMissing, gradeMatch, averageLetter, MIN_GRADED } from './grade.js';
+import { MIN_HISTORY, MAX_POINTS, teamFacts, inWords, joinList, plural } from './summary.js';
 
 // Fewer full matches than this give no trend and no team pattern.
 export const MIN_TREND = 4;
-// Average rating of the later matches against the earlier ones.
+// In grades: average of the later matches against the earlier ones.
 export const NOTABLE_TREND = 0.8;
-// Session average against the player's usual, and the full matches it takes.
+// In grades: session average against the player's usual.
 export const NOTABLE_GAP = 0.5;
-export const MIN_GAP_MATCHES = 2;
 // Shots per match in wins over losses that counts as a pattern.
 export const NOTABLE_SHOT_GAP = 3;
 // A standout has this many goals and assists, at least 1.5 a match, and 1.5
-// times anyone else's. Failing that, an average rating a full point clear.
+// times anyone else's. Failing that, an average a full grade clear.
 export const STAR_RETURNS = 8;
 export const STAR_LEAD = 1.5;
-export const STAR_RATING_LEAD = 1;
+export const STAR_GRADE_LEAD = 1;
 
 const mean = (values) => values.reduce((total, v) => total + v, 0) / values.length;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 // Compared as displayed, so the text never contradicts the numbers beside it.
 const round1 = (value) => Number(value.toFixed(1));
 
-const avgOf = (person) => (person.judged.length ? mean(person.judged.map((p) => p.rating)) : null);
+const eaOf = (person) => (person.judged.length ? mean(person.judged.map((p) => p.rating)) : null);
+// Average grade, on the scale of grade.js. Null under MIN_GRADED matches.
+const gradeOf = (person) => (person.graded.length >= MIN_GRADED ? mean(person.graded.map((p) => p.points)) : null);
 
-// Whether a player's match can be judged at all.
+// Whether EA's rating of a player's match counts.
 export const isJudged = (p, match, fullSeconds) =>
   !match.forfeit && !p.did_not_play && p.rating != null && !leftEarly(p, fullSeconds) && !statsMissing(p);
 
@@ -38,37 +40,44 @@ const judgedRows = ({ match, players }, clubId) => {
   return players.filter((p) => p.club_id === clubId && isJudged(p, match, fullSeconds));
 };
 
-// Each player's ratings in earlier sessions, in total and per position.
-export function createRatings() {
-  const ratings = new Map(); // "player" and "player:position" -> { sum, count }
-  const add = (key, rating) => {
-    const r = ratings.get(key) ?? { sum: 0, count: 0 };
-    ratings.set(key, { sum: r.sum + rating, count: r.count + 1 });
+// Our players' graded matches: their rows with the grade's points added.
+const gradedRows = (details, clubId) => {
+  const grades = gradeMatch(details);
+  return details.players.filter((p) => p.club_id === clubId && grades.get(p.player_id)?.letter)
+    .map((p) => ({ ...p, points: grades.get(p.player_id).points }));
+};
+
+// Each player's grades in earlier sessions, in total and per position.
+export function createUsuals() {
+  const totals = new Map(); // "player" and "player:position" -> { sum, count }
+  const add = (key, points) => {
+    const t = totals.get(key) ?? { sum: 0, count: 0 };
+    totals.set(key, { sum: t.sum + points, count: t.count + 1 });
   };
   const usual = (key) => {
-    const r = ratings.get(key);
-    return r && r.count >= MIN_HISTORY ? r.sum / r.count : null;
+    const t = totals.get(key);
+    return t && t.count >= MIN_HISTORY ? t.sum / t.count : null;
   };
   return {
     add(details, clubId) {
-      for (const p of judgedRows(details, clubId)) {
-        add(p.player_id, p.rating);
-        add(`${p.player_id}:${p.pos}`, p.rating);
+      for (const p of gradedRows(details, clubId)) {
+        add(p.player_id, p.points);
+        add(`${p.player_id}:${p.pos}`, p.points);
       }
     },
     // The usual for these matches. If the player has enough history in every
     // position played here, it's weighted by how often each was played.
     // Otherwise it's the average across all positions, with no position named.
-    // Null without enough history. byMatch holds the position usual per match.
+    // Null without enough history.
     usual(rows) {
       if (!rows.length) return null;
       const byMatch = rows.map((p) => usual(`${p.player_id}:${p.pos}`));
       if (byMatch.every((u) => u !== null)) {
         const positions = [...new Set(rows.map((p) => POS[p.pos] ?? p.pos))];
-        return { avg: mean(byMatch), byMatch, positions };
+        return { avg: mean(byMatch), positions };
       }
       const avg = usual(rows[0].player_id);
-      return avg === null ? null : { avg, byMatch: null, positions: [] };
+      return avg === null ? null : { avg, positions: [] };
     },
   };
 }
@@ -78,16 +87,16 @@ export function createRatings() {
 // earlier sessions and which wordings were used recently.
 export function replayReviews(sessions, details, clubId, sessionId = null) {
   const byId = new Map(details.map((d) => [d.match.match_id, d]));
-  const ratings = createRatings();
+  const usuals = createUsuals();
   const phrasebook = createPhrasebook(REVIEW_PHRASES);
   const reviews = new Map();
   for (const session of sessions) {
     const matches = session.matches.map((m) => byId.get(m.match_id));
-    const review = buildReview(matches, clubId, { ratings, phrasebook });
+    const review = buildReview(matches, clubId, { usuals, phrasebook });
     if (session.id === sessionId) return review;
     reviews.set(session.id, review);
     phrasebook.endReport();
-    for (const d of matches) ratings.add(d, clubId);
+    for (const d of matches) usuals.add(d, clubId);
   }
   return sessionId === null ? reviews : null;
 }
@@ -125,10 +134,11 @@ function standout(people, say) {
     if (g > 1 && a > 1) return `, ${say('starGoalsAssists', data)}`;
     return `, ${g >= a ? say('starGoals', data) : say('starAssists', data)}`;
   }
-  const rated = people.filter((person) => person.judged.length >= MIN_GAP_MATCHES)
-    .map((person) => ({ name: person.name, avg: round1(avgOf(person)), matches: person.judged.length })).sort((x, y) => y.avg - x.avg);
-  return rated.length > 1 && rated[0].matches >= MIN_TREND && round1(rated[0].avg - rated[1].avg) >= STAR_RATING_LEAD
-    ? `, ${say('starRating', { who: rated[0].name, avg: rated[0].avg.toFixed(1) })}` : '';
+  // Compared with everyone who has 2 graded matches, not only those shown with an average.
+  const best = people.filter((person) => person.graded.length >= 2)
+    .map((person) => ({ name: person.name, avg: mean(person.graded.map((p) => p.points)), matches: person.graded.length })).sort((x, y) => y.avg - x.avg);
+  return best.length > 1 && best[0].matches >= MIN_TREND && best[0].avg - best[1].avg >= STAR_GRADE_LEAD
+    ? `, ${say('starGrade', { who: best[0].name, avg: averageLetter(best[0].avg) })}` : '';
 }
 
 function recordSentence(facts, people, say) {
@@ -281,55 +291,53 @@ function returnsPoint(rows, say) {
 }
 
 // Later matches against earlier ones, leaving out the middle one of an odd
-// number. Null under MIN_TREND matches. Someone who changed position gets a
-// trend only if it also shows against their usual in each position, since some
-// positions are simply rated higher. Null if there's no real trend.
-export function trendOf(judged, usual) {
-  if (judged.length < MIN_TREND) return null;
-  const half = Math.floor(judged.length / 2);
-  const change = (values) => {
-    const from = round1(mean(values.slice(0, half)));
-    const to = round1(mean(values.slice(-half)));
-    return { from, to, by: round1(to - from) };
-  };
-  const ratings = judged.map((p) => p.rating);
-  const { from, to, by } = change(ratings);
-  if (Math.abs(by) < NOTABLE_TREND) return null;
-  if (new Set(judged.map((p) => p.pos)).size > 1) {
-    const against = usual?.byMatch ? change(ratings.map((r, i) => r - usual.byMatch[i])).by : 0;
-    if (Math.sign(against) !== Math.sign(by) || Math.abs(against) < NOTABLE_TREND) return null;
-  }
-  return { kind: by > 0 ? 'improved' : 'faded', from: from.toFixed(1), to: to.toFixed(1) };
+// number. Null under MIN_TREND matches or if there's no real trend. Grades are
+// already measured against the position played, so a change of position is fine.
+export function trendOf(graded) {
+  if (graded.length < MIN_TREND) return null;
+  const half = Math.floor(graded.length / 2);
+  const points = graded.map((p) => p.points);
+  const from = mean(points.slice(0, half));
+  const to = mean(points.slice(-half));
+  if (Math.abs(to - from) < NOTABLE_TREND) return null;
+  return { kind: to > from ? 'improved' : 'faded', from: averageLetter(from), to: averageLetter(to) };
 }
 
 function usualText(usual) {
   if (!usual) return 'no usual yet';
-  if (!usual.positions.length) return `his usual ${usual.avg.toFixed(1)}`;
-  return `usual ${usual.avg.toFixed(1)} ${usual.positions.length > 1 ? 'across' : 'at'} ${joinList(usual.positions)}`;
+  if (!usual.positions.length) return `his usual ${averageLetter(usual.avg)}`;
+  return `usual ${averageLetter(usual.avg)} ${usual.positions.length > 1 ? 'across' : 'at'} ${joinList(usual.positions)}`;
 }
 
-function playerLine({ name, played, judged }, mostPlayed, ratings, say) {
+function playerLine(person, fullMatches, usuals, say) {
+  const { name, played, judged, graded } = person;
   const points = [returnsPoint(played, say)].filter(Boolean);
   if (!judged.length) return `\`–\` **${name}**: ${[...points, say('notJudged')].join('; ')}.`;
 
-  const usual = ratings.usual(judged);
-  const avg = mean(judged.map((p) => p.rating));
-  const gap = usual && judged.length >= MIN_GAP_MATCHES ? round1(round1(avg) - round1(usual.avg)) : 0;
-  const trend = trendOf(judged, usual);
   const add = (when, key, data) => { if (when && points.length < MAX_POINTS) points.push(say(key, data)); };
-  add(trend, trend?.kind, trend);
-  add(Math.abs(gap) >= NOTABLE_GAP, gap > 0 ? 'aboveUsual' : 'belowUsual');
+  const avg = gradeOf(person);
+  const usual = avg === null ? null : usuals.usual(graded);
+  if (avg !== null) {
+    const trend = trendOf(graded);
+    add(trend, trend?.kind, trend);
+    const gap = usual ? avg - usual.avg : 0;
+    // Only when the letters shown differ too.
+    add(Math.abs(gap) >= NOTABLE_GAP && averageLetter(avg) !== averageLetter(usual.avg), gap > 0 ? 'aboveUsual' : 'belowUsual');
+  }
   add(!points.length, 'nothing');
 
-  // How many matches the average covers, when that isn't all of them.
-  const over = judged.length < mostPlayed ? `${plural(judged.length, 'full match', 'full matches')}, ` : '';
-  return `\`${avg.toFixed(1)}\` **${name}** (${over}${usualText(usual)}): ${points.join('; ')}.`;
+  // How many matches the averages cover, when that isn't all of them.
+  const ea = `EA ${eaOf(person).toFixed(1)}`;
+  const covered = avg === null ? judged.length : graded.length;
+  const over = covered < fullMatches && plural(covered, avg === null ? 'full match' : 'graded match', avg === null ? 'full matches' : 'graded matches');
+  if (avg === null) return `\`${ea}\` **${name}**${over ? ` (${over})` : ''}: ${points.join('; ')}.`;
+  return `\`${averageLetter(avg)}\` (${ea}) **${name}** (${[over, usualText(usual)].filter(Boolean).join(', ')}): ${points.join('; ')}.`;
 }
 
 // Returns { story, players, pattern, stats, unjudged, used }. matches are a
 // session's in order, as { match, clubs, players }. stats has each player's name,
-// average and goals, best average first, for the recap's own fields.
-export function buildReview(matches, clubId, { ratings = createRatings(), phrasebook = createPhrasebook(REVIEW_PHRASES) } = {}) {
+// average grade and goals, best first, for the recap's own fields.
+export function buildReview(matches, clubId, { usuals = createUsuals(), phrasebook = createPhrasebook(REVIEW_PHRASES) } = {}) {
   const { say } = phrasebook;
   const facts = matches.map((d) => factsOf(d, clubId));
 
@@ -337,17 +345,20 @@ export function buildReview(matches, clubId, { ratings = createRatings(), phrase
   let unjudged = 0; // early exits and wiped stats, not counting forfeits
   for (const d of matches) {
     const judged = new Set(judgedRows(d, clubId));
+    const graded = new Map(gradedRows(d, clubId).map((p) => [p.player_id, p]));
     for (const p of d.players.filter((x) => x.club_id === clubId && !x.did_not_play)) {
-      const person = people.get(p.player_id) ?? { played: [], fair: [], judged: [] };
+      const person = people.get(p.player_id) ?? { played: [], fair: [], judged: [], graded: [] };
       person.name = esc(displayName(p.player_name)); // newest gamertag wins
       person.played.push(p);
       if (!d.match.forfeit) person.fair.push(p);
+      if (graded.has(p.player_id)) person.graded.push(graded.get(p.player_id));
       if (judged.has(p)) person.judged.push(p);
       else if (!d.match.forfeit) unjudged++;
       people.set(p.player_id, person);
     }
   }
-  const ordered = [...people.values()].sort((a, b) => n(avgOf(b)) - n(avgOf(a)) || b.judged.length - a.judged.length || a.name.localeCompare(b.name));
+  const ordered = [...people.values()].sort((a, b) =>
+    (gradeOf(b) ?? -1) - (gradeOf(a) ?? -1) || n(eaOf(b)) - n(eaOf(a)) || b.judged.length - a.judged.length || a.name.localeCompare(b.name));
   const fullMatches = facts.filter((f) => !f.forfeit).length;
 
   let story;
@@ -359,10 +370,10 @@ export function buildReview(matches, clubId, { ratings = createRatings(), phrase
   }
   return {
     story,
-    players: fullMatches ? ordered.map((person) => playerLine(person, fullMatches, ratings, say)) : [],
+    players: fullMatches ? ordered.map((person) => playerLine(person, fullMatches, usuals, say)) : [],
     pattern: teamPattern(facts, say),
     stats: ordered.map((person) => ({
-      name: person.name, avg: avgOf(person), judged: person.judged.length, goals: person.played.reduce((total, p) => total + n(p.goals), 0),
+      name: person.name, grade: gradeOf(person), graded: person.graded.length, goals: person.played.reduce((total, p) => total + n(p.goals), 0),
     })),
     unjudged,
     used: phrasebook.used(),

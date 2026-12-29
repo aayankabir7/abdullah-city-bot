@@ -1,4 +1,5 @@
 // Read-only queries used by the Discord report and slash commands.
+import { gradeMatch } from './grade.js';
 import { replaySummaries } from './summary.js';
 
 // With clubId, also returns the match summary. It's rebuilt from the saved
@@ -135,7 +136,11 @@ export function playerForm(db, clubId, playerName, limit = 5) {
     WHERE p.club_id = ? AND p.player_id = ? AND p.did_not_play = 0
     ORDER BY m.timestamp DESC LIMIT ?`).all(clubId, player.player_id, limit);
 
-  return { playerName: player.player_name, matches };
+  // grade is from grade.js: { letter, points }, or { none: 'why' }.
+  return {
+    playerName: player.player_name,
+    matches: matches.map((m) => ({ ...m, grade: gradeMatch(getMatch(db, m.match_id)).get(player.player_id) })),
+  };
 }
 
 // How many matches are saved and when the earliest was played, for footers.

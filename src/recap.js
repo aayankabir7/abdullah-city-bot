@@ -3,6 +3,7 @@ import { getMeta, setMeta } from './db.js';
 import { allMatches, recentMatches } from './queries.js';
 import { EMBED } from './colors.js';
 import { esc, n, resultOf, fromEpoch, fmtDayTime, zoneName } from './format.js';
+import { averageLetter, MIN_GRADED } from './grade.js';
 import { replayReviews } from './review.js';
 import { allSessions, latestSession, rememberLatestId, dueAt, saveEnd } from './sessions.js';
 import { joinList, plural } from './summary.js';
@@ -33,10 +34,7 @@ export function buildSessionEmbed(db, clubId, session, { heading = 'Session reca
   // Top scorer counts every match, forfeits included.
   const most = Math.max(0, ...review.stats.map((p) => p.goals));
   const scorers = review.stats.filter((p) => p.goals === most && most > 0).map((p) => p.name);
-  // Best average leaves out whatever the review doesn't judge. With 2+ full
-  // matches, a player needs 2+ of them so one cameo can't top the list.
-  const minApps = matches.length - forfeits >= 2 ? 2 : 1;
-  const best = review.stats.find((p) => p.judged >= minApps); // already best first
+  const best = review.stats.find((p) => p.grade !== null); // already best first
 
   const listed = matches.slice(-MAX_LISTED);
   const lines = listed.map((m) =>
@@ -56,8 +54,8 @@ export function buildSessionEmbed(db, clubId, session, { heading = 'Session reca
       { name: 'Record', value: `${record.W}W ${record.D}D ${record.L}L`, inline: true },
       { name: 'Goals', value: `${total('goals_for')} for, ${total('goals_against')} against`, inline: true },
       {
-        name: 'Best avg rating',
-        value: best ? `${best.name} · ${best.avg.toFixed(1)} over ${plural(best.judged, 'match', 'matches')}` : 'No full matches',
+        name: 'Best average grade',
+        value: best ? `${best.name} · ${averageLetter(best.grade)} over ${plural(best.graded, 'match', 'matches')}` : `Nobody has ${MIN_GRADED} graded matches`,
         inline: false,
       },
       { name: 'Top scorer', value: scorers.length ? `${scorers.join(', ')} · ${plural(most, 'goal')}` : 'Nobody scored', inline: false },
@@ -66,7 +64,7 @@ export function buildSessionEmbed(db, clubId, session, { heading = 'Session reca
   const leftOut = [
     forfeits && plural(forfeits, 'forfeit'), review.unjudged && plural(review.unjudged, 'early exit or wiped stat line', 'early exits or wiped stat lines'),
   ].filter(Boolean);
-  if (leftOut.length) embed.footer = { text: `Ratings leave out ${joinList(leftOut)}` };
+  if (leftOut.length) embed.footer = { text: `Grades and EA averages leave out ${joinList(leftOut)}` };
   return embed;
 }
 

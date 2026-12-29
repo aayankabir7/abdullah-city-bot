@@ -5,6 +5,7 @@
 // received a pass or when anything happened. So teams are only compared when
 // they had about the same number of humans, and guesses are worded as guesses.
 import { esc, n, pct, fmtRating, resultOf, fmtDate, fromEpoch, POS } from './format.js';
+import { fullTime, leftEarly, statsMissing, gradeMatch, averageLetter } from './grade.js';
 import { displayName } from './players.js';
 import { createPhrasebook } from './phrases.js';
 
@@ -18,13 +19,14 @@ export const MAX_HUMAN_GAP = 1;
 export const WEAK_TEAM_PASSING = 67;
 // Earlier matches in the same position needed before comparing with a player's usual.
 export const MIN_HISTORY = 5;
-export const NOTABLE_RATING_GAP = 1.0;
+// In grades: this far from the player's usual, or from EA's view, gets a mention.
+export const NOTABLE_GRADE_GAP = 1.0;
+export const NOTABLE_EA_GAP = 1.0;
 export const NOTABLE_PASS_DROP = 15;
 export const LOW_RATING = 6.5;
 export const MAX_POINTS = 2;
-// Under this share of the match counts as leaving early. EA often wipes the
-// stats of someone who leaves, so they are never judged.
-export const FULL_MATCH_SHARE = 0.9;
+
+export { fullTime, leftEarly };
 
 const NUMBER = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export const inWords = (count) => NUMBER[count] ?? String(count);
@@ -34,9 +36,6 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const sum = (rows, key) => rows.reduce((total, row) => total + n(row[key]), 0);
 const nameOf = (p) => esc(displayName(p.player_name));
 
-export const fullTime = (players) => Math.max(0, ...players.map((p) => n(p.seconds_played)));
-export const leftEarly = (p, fullSeconds) => !p.did_not_play && n(p.seconds_played) < FULL_MATCH_SHARE * fullSeconds;
-export const statsMissing = (p) => ['goals', 'assists', 'shots', 'pass_attempts', 'tackle_attempts', 'saves'].every((key) => !n(p[key]));
 
 const historyKey = (p) => `${p.player_id}:${p.pos}`;
 
@@ -45,15 +44,18 @@ const historyKey = (p) => `${p.player_id}:${p.pos}`;
 export function createHistory(clubId) {
   const totals = new Map();
   return {
-    add({ match, players }) {
+    add(details) {
+      const { match, players } = details;
       if (match.forfeit) return;
+      const grades = gradeMatch(details);
       const fullSeconds = fullTime(players);
       for (const p of players) {
         if (p.club_id !== clubId || p.did_not_play || leftEarly(p, fullSeconds)) continue;
         const key = historyKey(p);
-        const t = totals.get(key) ?? { apps: 0, rated: 0, rating: 0, shots: 0, made: 0, attempts: 0 };
+        const t = totals.get(key) ?? { apps: 0, graded: 0, points: 0, shots: 0, made: 0, attempts: 0 };
         t.apps++;
-        if (p.rating != null) { t.rated++; t.rating += p.rating; }
+        const { points } = grades.get(p.player_id);
+        if (points !== undefined) { t.graded++; t.points += points; }
         t.shots += n(p.shots);
         t.made += n(p.passes_made);
         t.attempts += n(p.pass_attempts);
@@ -65,7 +67,7 @@ export function createHistory(clubId) {
       const t = totals.get(historyKey(p));
       if (!t || t.apps < MIN_HISTORY) return null;
       return {
-        avgRating: t.rated ? t.rating / t.rated : null,
+        points: t.graded >= MIN_HISTORY ? t.points / t.graded : null, // the average grade
         avgShots: t.shots / t.apps,
         passPct: t.attempts ? (100 * t.made) / t.attempts : null,
       };
@@ -273,7 +275,32 @@ function keepingPoint(p, f, say) {
   return null;
 }
 
-function playerText(p, f, history, say) {
+// Where our grade is far from EA's view, what made the difference. topics are
+// what it covers, so the rest of the line doesn't repeat it.
+function gradePoint(p, grade, say) {
+  const gap = grade.points - grade.eaPoints;
+  if (Math.abs(gap) < NOTABLE_EA_GAP) return null;
+  if (gap > 0 && grade.quiet) {
+    return { text: say('quietService', { shots: plural(grade.team.shots, 'team shot') }), topics: ['returns', 'service'] };
+  }
+  const { parts } = grade;
+  const goals = n(p.goals);
+  const assists = n(p.assists);
+  const shots = n(p.shots);
+  const scoring = n(parts.goals) + n(parts.finishing) + n(parts.goalBonus);
+  const goalText = goals ? `${goals === 1 ? 'a goal' : `${goals} goals`}${shots >= goals ? ` from ${plural(shots, 'shot')}` : ''}` : `no goal${shots ? ` from ${plural(shots, 'shot')}` : ''}`;
+  const reasons = [
+    { by: scoring, topic: 'returns', text: goalText },
+    { by: n(parts.assists), topic: 'returns', text: assists ? plural(assists, 'assist') : 'no assists' },
+    { by: n(parts.passing), topic: 'passing', text: `${n(p.passes_made)} of ${n(p.pass_attempts)} passes` },
+    // A miss or two is too little to blame.
+    { by: gap < 0 && n(p.tackle_attempts) < 3 ? 0 : n(parts.tackling), topic: 'tackling', text: `${n(p.tackles_made)} of ${n(p.tackle_attempts)} tackles` },
+  ].filter((r) => r.by * Math.sign(gap) >= 0.1).sort((a, b) => Math.abs(b.by) - Math.abs(a.by)).slice(0, 2);
+  if (!reasons.length) return null;
+  return { text: say(gap > 0 ? 'aboveEa' : 'belowEa', { why: joinList(reasons.map((r) => r.text)) }), topics: reasons.map((r) => r.topic) };
+}
+
+function playerText(p, f, grade, history, say) {
   const returns = returnsText(p);
   // The card and any goals are facts; nothing else is judged.
   if (n(p.red_cards) > 0) return `${say('sentOff')}${returns ? `; ${say('scored', { returns })}` : ''}`;
@@ -283,12 +310,17 @@ function playerText(p, f, history, say) {
   }
 
   const usual = history.usual(p);
-  const gap = p.rating != null && usual?.avgRating != null ? p.rating - usual.avgRating : 0;
-  const lowRating = p.rating != null && (p.rating < LOW_RATING || gap <= -NOTABLE_RATING_GAP);
+  const graded = grade.points !== undefined;
+  const gap = graded && usual?.points != null ? grade.points - usual.points : 0;
+  // Good work EA's rating doesn't show, unless our own grade is low too.
+  const lowRating = p.rating != null && p.rating < LOW_RATING && (!graded || grade.points >= 1.5);
+  const explained = graded ? gradePoint(p, grade, say) : null;
+  const covered = (topic) => explained?.topics.includes(topic);
 
   // In order of importance. Each is worked out only while there's room, so
   // unused wordings aren't spent.
-  const points = attackingPoints(p, f, say);
+  const points = explained ? [explained.text] : [];
+  if (!covered('returns')) points.push(...attackingPoints(p, f, say));
   const add = (make) => {
     if (points.length >= MAX_POINTS) return;
     const point = make();
@@ -296,14 +328,22 @@ function playerText(p, f, history, say) {
     points.push(typeof point === 'string' ? point : `${point.text}${point.good && lowRating ? say('undersold', { rating: fmtRating(p.rating) }) : ''}`);
   };
   add(() => keepingPoint(p, f, say));
-  add(() => quietForwardPoint(p, f, usual, say));
-  add(() => passingPoint(p, usual, say));
-  add(() => tacklingPoint(p, say));
-  if (Math.abs(gap) >= NOTABLE_RATING_GAP) {
-    add(() => say(gap > 0 ? 'aboveUsual' : 'belowUsual', { usual: usual.avgRating.toFixed(1), pos: POS[p.pos] ?? p.pos }));
+  if (!covered('service')) add(() => quietForwardPoint(p, f, usual, say));
+  if (!covered('passing')) add(() => passingPoint(p, usual, say));
+  if (!covered('tackling')) add(() => tacklingPoint(p, say));
+  if (Math.abs(gap) >= NOTABLE_GRADE_GAP && averageLetter(usual.points) !== grade.letter) {
+    add(() => say(gap > 0 ? 'aboveUsual' : 'belowUsual', { usual: averageLetter(usual.points), pos: POS[p.pos] ?? p.pos }));
   }
-  if (!points.length) add(() => say(p.mom ? 'motm' : n(p.rating) >= 8 ? 'highlyRated' : 'quiet'));
+  if (!points.length) add(() => say(p.mom ? 'motm' : n(p.rating) >= 8 && !(graded && grade.points < 2.5) ? 'highlyRated' : 'quiet'));
   return points.slice(0, MAX_POINTS).join('; ');
+}
+
+// "`A` (EA 7.4) **AK7** (FWD): ..." or, without a grade, why there's none.
+function playerLine(p, f, grade, history, say) {
+  // A line about leaving early already gives the reason.
+  const none = grade.none && (leftEarly(p, f.fullSeconds) && !n(p.red_cards) ? 'no grade' : grade.none);
+  const about = [POS[p.pos] ?? p.pos ?? '?', none].filter(Boolean).join(', ');
+  return `\`${grade.letter ?? '–'}\` (EA ${fmtRating(p.rating)}) **${nameOf(p)}** (${about}): ${playerText(p, f, grade, history, say)}.`;
 }
 
 // One line on earlier meetings with this club.
@@ -318,7 +358,7 @@ function metBeforeNote(earlier, say) {
 }
 
 // Returns { story, players, notes, used }: the story, one line per player who
-// played (best rating first), footnotes, and which wordings were used.
+// played (best grade first), footnotes, and which wordings were used.
 export function buildSummary(details, clubId, { history = createHistory(clubId), phrasebook = createPhrasebook(), earlier = [] } = {}) {
   const f = teamFacts(details, clubId);
   const { say } = phrasebook;
@@ -326,12 +366,14 @@ export function buildSummary(details, clubId, { history = createHistory(clubId),
   if (details.match?.forfeit || f.us.winner_by_dnf || f.them?.winner_by_dnf) {
     const [won, quit] = f.us.winner_by_dnf ? [f.us, f.them] : [f.them, f.us];
     const story = say('forfeit', { won: esc(won?.name), quit: esc(quit?.name) });
-    return { story, players: [], notes: f.team.length ? [`Played: ${f.team.map(nameOf).join(', ')}.`] : [], used: phrasebook.used() };
+    return { story, players: [], notes: f.team.length ? [`Played: ${f.team.map(nameOf).join(', ')}. No grades for a forfeit.`] : [], used: phrasebook.used() };
   }
 
   const story = [leadSentence(f, say), f.team.length ? reasonSentence(f, say) : null].filter(Boolean).join(' ');
-  const players = f.team.map((p) =>
-    `\`${fmtRating(p.rating)}\` **${nameOf(p)}** (${POS[p.pos] ?? p.pos ?? '?'}): ${playerText(p, f, history, say)}.`);
+  // Best grade first, then anyone without one.
+  const grades = gradeMatch(details);
+  const order = (p) => grades.get(p.player_id).points ?? -1;
+  const players = [...f.team].sort((a, b) => order(b) - order(a)).map((p) => playerLine(p, f, grades.get(p.player_id), history, say));
   const notes = [];
   if (f.absent.length) notes.push(`Didn't play: ${f.absent.map(nameOf).sort().join(', ')}.`);
   const missing = f.goalsFor - f.credited;

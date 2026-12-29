@@ -110,8 +110,8 @@ export const REVIEW_PHRASES = {
     (d) => `with ${d.who} setting up ${d.a}`, (d) => `led by ${d.who} with ${d.a} assists`,
     (d) => `and ${d.who} stood out with ${d.a} assists`, (d) => `with ${d.who} the standout, setting up ${d.a}`,
   ],
-  starRating: [
-    (d) => `with ${d.who} well clear of the rest on average rating, ${d.avg}`, (d) => `and ${d.who} stood out with an average rating of ${d.avg}`,
+  starGrade: [
+    (d) => `with ${d.who} well clear of the rest on average grade, ${d.avg}`, (d) => `and ${d.who} stood out with an average grade of ${d.avg}`,
     (d) => `led by ${d.who}, who averaged ${d.avg}`, (d) => `with ${d.who} the standout, averaging ${d.avg}`,
   ],
 
@@ -152,18 +152,18 @@ export const REVIEW_PHRASES = {
   faded: [
     (d) => `dipped as it went on, ${d.from} early to ${d.to} late`, (d) => `stronger early, ${d.from}, than late, ${d.to}`,
     (d) => `tailed off a little, from ${d.from} to ${d.to}`, (d) => `the earlier matches were better, ${d.from} before ${d.to}`,
-    (d) => `started at ${d.from} and slipped to ${d.to}`, (d) => `ratings came down along the way, ${d.from} to ${d.to}`,
+    (d) => `started at ${d.from} and slipped to ${d.to}`, (d) => `grades came down along the way, ${d.from} to ${d.to}`,
     (d) => `best work came early, ${d.from} then ${d.to}`, (d) => `eased off from ${d.from} to ${d.to}`,
   ],
   aboveUsual: [
     () => 'better than usual', () => 'a step up on the usual', () => 'above the usual level', () => 'beat the usual mark',
-    () => 'up on a normal session', () => 'a better session than most', () => 'rated higher than usual', () => 'ahead of the usual standard',
+    () => 'up on a normal session', () => 'a better session than most', () => 'graded higher than usual', () => 'ahead of the usual standard',
     () => 'did better than normal', () => 'over the usual average', () => 'an improvement on the usual', () => 'topped the usual average',
     () => 'higher marks than normal', () => 'outdid the usual', () => 'on the good side of the usual', () => 'a notch above normal',
   ],
   belowUsual: [
     () => 'below the usual level', () => 'a little down on the usual', () => 'short of the usual mark', () => 'not quite at the usual level',
-    () => 'rated lower than usual', () => 'under the usual standard', () => 'not up to the usual level', () => 'down on a normal session',
+    () => 'graded lower than usual', () => 'under the usual standard', () => 'not up to the usual level', () => 'down on a normal session',
     () => 'a notch below normal', () => 'under the usual average', () => 'lower marks than normal', () => 'a bit less than the usual',
     () => 'behind the usual pace', () => 'on the low side of the usual', () => 'did not match the usual', () => 'a little under par',
   ],
