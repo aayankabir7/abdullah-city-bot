@@ -5,23 +5,23 @@ export const REVIEW_PHRASES = {
   // --- the record. d.record e.g. "8 wins and 1 loss from 9 matches" ---
   dominant: [
     (d) => `A session to enjoy: ${d.record}`, (d) => `Results went our way nearly every time: ${d.record}`,
-    (d) => `This was one of the good ones, with ${d.record}`, (d) => `Not much went wrong here: ${d.record}`,
+    (d) => `This was one of the good ones: ${d.record}`, (d) => `Not much went wrong here: ${d.record}`,
   ],
   good: [
-    (d) => `A good session overall: ${d.record}`, (d) => `We came out ahead, with ${d.record}`,
+    (d) => `A good session overall: ${d.record}`, (d) => `We came out ahead: ${d.record}`,
     (d) => `More good than bad: ${d.record}`, (d) => `We finished on the right side of it: ${d.record}`,
   ],
   even: [
-    (d) => `An even session: ${d.record}`, (d) => `It balanced out, with ${d.record}`,
+    (d) => `An even session: ${d.record}`, (d) => `It balanced out: ${d.record}`,
     (d) => `Nothing in it either way: ${d.record}`, (d) => `We broke even: ${d.record}`,
   ],
   poor: [
-    (d) => `Not our best session: ${d.record}`, (d) => `We came up short overall, with ${d.record}`,
+    (d) => `Not our best session: ${d.record}`, (d) => `We came up short overall: ${d.record}`,
     (d) => `More losses than wins this time: ${d.record}`, (d) => `This one went against us: ${d.record}`,
   ],
   tough: [
     (d) => `A tough session: ${d.record}`, (d) => `Results were hard to come by: ${d.record}`,
-    (d) => `This was a difficult one, with ${d.record}`, (d) => `Wins were scarce: ${d.record}`,
+    (d) => `This was a difficult one: ${d.record}`, (d) => `Wins were scarce: ${d.record}`,
   ],
   single: [
     (d) => `Just the one match: ${d.result}`, (d) => `A short session, one match: ${d.result}`,

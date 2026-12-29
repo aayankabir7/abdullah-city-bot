@@ -13,14 +13,15 @@ const player = (name, rating, extra = {}) => ({
 });
 function match(score, team = [player('Al', 7)], { forfeit = 0, opp = 'Rivals' } = {}) {
   const [goals, against] = score.split('-').map(Number);
+  const them = `id-${opp}`;
   const club = (club_id, name, gf, ga) => ({ club_id, name, goals: gf, goals_against: ga, wins: +(gf > ga), losses: +(gf < ga), ties: +(gf === ga), winner_by_dnf: 0 });
   // Goals nobody else has go to a scorer, so the shot count is complete.
   const credited = team.reduce((t, p) => t + p.goals, 0);
   const squad = team.map((p, i) => (i === 0 ? { ...p, goals: p.goals + goals - credited, shots: Math.max(p.shots, p.goals + goals - credited) } : p));
   return {
     match: { match_id: `r${nextId++}`, timestamp: nextId * 1200, forfeit },
-    clubs: [club(CLUB, 'Us', goals, against), club('2', opp, against, goals)],
-    players: [...squad, { ...player('them', 7, { goals: against, shots: against }), club_id: '2' }],
+    clubs: [club(CLUB, 'Us', goals, against), club(them, opp, against, goals)],
+    players: [...squad, { ...player('them', 7, { goals: against, shots: against }), club_id: them }],
   };
 }
 const review = (matches, options) => buildReview(matches, CLUB, options);
@@ -172,10 +173,7 @@ test('goals from forfeits do not make a standout', () => {
 });
 
 test('clubs played more than once get an overall result', () => {
-  const last = (...scores) => review([...scores.map((s) => (Array.isArray(s) ? match(s[0], undefined, { forfeit: 1 }) : match(s))), match('1-0', undefined, { opp: 'Other' })].map((d, i, all) => {
-    if (i === all.length - 1) for (const c of d.clubs) if (c.club_id !== CLUB) c.club_id = '3';
-    return d;
-  }));
+  const last = (...scores) => review([...scores.map((s) => (Array.isArray(s) ? match(s[0], undefined, { forfeit: 1 }) : match(s))), match('1-0', undefined, { opp: 'Other' })]);
   const kinds = { metAllWon: ['1-0', '2-0'], metAllLost: ['0-1', '0-2'], metAllDrawn: ['1-1', '0-0'], metSplit: ['1-0', '0-1'], metSomeWon: ['1-0', '0-1', '2-0'], metNoneWon: ['0-1', '1-1'] };
   for (const [kind, scores] of Object.entries(kinds)) assert.equal(usesOf(last(...scores), kind), 1, kind);
   assert.match(last('1-0', '0-1', '2-0').story, /We beat Rivals twice in three tries\.$/);
